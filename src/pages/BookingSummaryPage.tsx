@@ -494,13 +494,13 @@ const BookingSummaryPage = () => {
             action: "INSERT",
             table: "notifications",
             data: {
-              target_user_id: salonData.owner_id,
-              type: "booking_rescheduled",
-              title: `🔄 Booking Rescheduled — ${formattedTime}`,
-              message: `${customerName} rescheduled their cancelled booking at ${salonData.name} to ${newDateStr} at ${formattedTime}.`,
-              booking_id: state.reschedulingBookingId,
-              is_read: false,
-              created_at: new Date().toISOString(),
+              target_type: " individual,
+ target_id: salonData.owner_id,
+ notif_type: ooking,
+ title: ?? Booking Rescheduled ? ,
+ message:  rescheduled their cancelled booking at  to  at .,
+ is_read: false,
+ sent_by_admin: null,
             }
           }
         });
@@ -512,13 +512,13 @@ const BookingSummaryPage = () => {
           action: "INSERT",
           table: "notifications",
           data: {
-            target_user_id: user.id,
-            type: "booking_rescheduled",
-            title: "🔄 Reschedule Confirmed",
-            message: `Your booking at ${salon.name} has been successfully rescheduled to ${newDateStr} at ${formattedTime}!`,
-            booking_id: state.reschedulingBookingId,
-            is_read: false,
-            created_at: new Date().toISOString(),
+            target_type: individual,
+ target_id: user.id,
+ notif_type: ooking,
+ title: ?? Reschedule Confirmed,
+ message: Your booking at  has been successfully rescheduled to  at !,
+ is_read: false,
+ sent_by_admin: null,
           }
         }
       });
