@@ -60,7 +60,7 @@ const ProfileSetupPage = () => {
       email: email.trim() || user.email || null,
       phone: phone.trim(),
       date_of_birth: dob || null,
-      gender: gender || null,
+      gender: (gender && gender !== "prefer_not_to_say") ? gender : null,
     }, { onConflict: "id" });
 
     if (error) {

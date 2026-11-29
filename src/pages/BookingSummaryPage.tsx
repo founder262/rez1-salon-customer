@@ -226,32 +226,6 @@ const BookingSummaryPage = () => {
           return;
         }
 
-        // ── Deduct points if user selected reward points ──
-        if (pointsUsed > 0) {
-          try {
-            await supabase
-              .from("customers")
-              .update({ reward_points: Math.max(0, customerPoints - pointsUsed) })
-              .eq("id", user.id);
-            await supabase.functions.invoke("admin-api", {
-              body: {
-                action: "INSERT",
-                table: "reward_transactions",
-                data: {
-                  user_id: user.id,
-                  points: -pointsUsed,
-                  transaction_type: "Points Redeemed",
-                  description: `Points redeemed at checkout for booking at ${salon?.name}`,
-                  booking_id: pendingBooking.id,
-                  created_at: new Date().toISOString(),
-                }
-              }
-            });
-          } catch (ptErr) {
-            console.warn("Points deduction failed (non-blocking):", ptErr);
-          }
-        }
-
         // ── STEP 2: Create Razorpay Order ──
         const { data: orderResult, error: orderErr } = await supabase.functions.invoke('create-razorpay-order', {
           body: {
@@ -323,6 +297,32 @@ const BookingSummaryPage = () => {
                 toast.error(verifyResult?.error || "Payment verification failed. Please contact support.");
                 setIsProcessing(false);
                 return;
+              }
+
+              // ── Deduct reward points only AFTER payment is verified ──
+              if (pointsUsed > 0) {
+                try {
+                  await supabase
+                    .from("customers")
+                    .update({ reward_points: Math.max(0, customerPoints - pointsUsed) })
+                    .eq("id", user.id);
+                  await supabase.functions.invoke("admin-api", {
+                    body: {
+                      action: "INSERT",
+                      table: "reward_transactions",
+                      data: {
+                        user_id: user.id,
+                        points: -pointsUsed,
+                        transaction_type: "Points Redeemed",
+                        description: `Points redeemed at checkout for booking at ${salon?.name}`,
+                        booking_id: pendingBooking.id,
+                        created_at: new Date().toISOString(),
+                      }
+                    }
+                  });
+                } catch (ptErr) {
+                  console.warn("Points deduction failed (non-blocking):", ptErr);
+                }
               }
 
               toast.success("Payment verified! Booking confirmed.");

@@ -1,25 +1,17 @@
 // @ts-nocheck
-// deno-lint-ignore-file no-explicit-any
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 
 const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-};
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+}
 
-serve(async (req: Request) => {
-  if (req.method === "OPTIONS") {
-    return new Response("ok", { headers: corsHeaders });
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') {
+    return new Response('ok', { headers: corsHeaders })
   }
 
   try {
-    const supabase = createClient(
-      Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
-    );
-
-    const body = await req.json();
     const {
       userId,
       salonId,
@@ -37,172 +29,243 @@ serve(async (req: Request) => {
       durationMinutes,
       services,
       razorpayPaymentId,
-      phonepeMerchantTransactionId,
-      phonepeTransactionId,
-      serviceNames,
       customerName,
+      serviceNames,
       slotTimeLabel,
-    } = body;
+    } = await req.json()
 
-    // ── 1. Validate required fields ──
     if (!userId || !salonId || !bookingDate || !bookingTime) {
       return new Response(
-        JSON.stringify({ success: false, error: "Missing required fields" }),
-        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-      );
+        JSON.stringify({ success: false, error: 'Missing required booking fields' }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 }
+      )
     }
 
-    // ── 2. Verify user exists in customers table ──
-    const { data: customer } = await supabase
-      .from("customers")
-      .select("id, full_name, phone")
-      .eq("id", userId)
-      .maybeSingle();
+    // Use service role to bypass RLS
+    const supabaseAdmin = createClient(
+      Deno.env.get('SUPABASE_URL'),
+      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
+    )
 
-    if (!customer) {
+    // Authenticate caller if token provided
+    const authHeader = req.headers.get('Authorization')
+    if (authHeader) {
+      const token = authHeader.replace('Bearer ', '')
+      const { data: { user } } = await supabaseAdmin.auth.getUser(token)
+      if (user && user.id !== userId) {
+        return new Response(
+          JSON.stringify({ success: false, error: 'Unauthorized: Caller identity does not match booking customer.' }),
+          { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 403 }
+        )
+      }
+    }
+
+    // Sanitize status & paymentStatus: clients cannot self-mark as paid or completed
+    const safePaymentStatus = (paymentStatus === 'paid' || paymentStatus === 'completed') ? 'pending' : (paymentStatus || 'pending')
+    const safeStatus = (status === 'completed' || status === 'confirmed')
+      ? (paymentMethod === 'razorpay' ? 'pending_payment' : 'upcoming')
+      : (status || (paymentMethod === 'razorpay' ? 'pending_payment' : 'upcoming'))
+
+    // 1. Ensure customer record exists (upsert so it's idempotent)
+    if (customerName) {
+      const { data: authUser } = await supabaseAdmin.auth.admin.getUserById(userId)
+      if (authUser?.user) {
+        await supabaseAdmin.from('customers').upsert({
+          id: userId,
+          full_name: customerName,
+          email: authUser.user.email || '',
+          phone: authUser.user.user_metadata?.phone || '',
+        }, { onConflict: 'id' })
+      }
+    }
+
+    // 1.5 Prevent duplicate bookings (check if an active confirmed booking already exists for this slot)
+    const { data: existingBookings, error: checkError } = await supabaseAdmin
+      .from('bookings')
+      .select('id')
+      .eq('customer_id', userId)
+      .eq('salon_id', salonId)
+      .eq('booking_date', bookingDate)
+      .eq('booking_time', bookingTime)
+      .not('status', 'in', '("cancelled","rejected","pending_payment")')
+      .limit(1)
+
+    if (checkError) {
+      console.error('Booking check error:', checkError)
+    }
+
+    if (existingBookings && existingBookings.length > 0) {
       return new Response(
-        JSON.stringify({ success: false, error: "Customer not found" }),
-        { status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-      );
+        JSON.stringify({ success: false, error: 'You have already booked this slot. Please check your bookings.' }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 }
+      )
     }
 
-    // ── 3. Verify salon exists ──
-    const { data: salon } = await supabase
-      .from("salons")
-      .select("id, name, owner_id, total_seats")
-      .eq("id", salonId)
-      .single();
-
-    if (!salon) {
-      return new Response(
-        JSON.stringify({ success: false, error: "Salon not found" }),
-        { status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-      );
+    // 1.7 Prevent Over-booking (Slot Capacity Check)
+    const { data: salonData } = await supabaseAdmin.from('salons').select('total_seats').eq('id', salonId).single();
+    if (salonData) {
+      const { data: slotBookings } = await supabaseAdmin
+        .from('bookings')
+        .select('person_count, payment_status, payment_method')
+        .eq('salon_id', salonId)
+        .eq('booking_date', bookingDate)
+        .eq('booking_time', bookingTime)
+        .not('status', 'in', '("cancelled","rejected","pending_payment")')
+        .not('payment_status', 'in', '("failed")');
+      
+      const currentBookedSeats = (slotBookings || []).reduce((acc: number, curr: any) => {
+        if (curr.payment_method === 'razorpay' && curr.payment_status === 'pending') return acc;
+        return acc + (curr.person_count || 1);
+      }, 0);
+      if (currentBookedSeats + (personCount || 1) > (salonData.total_seats || 4)) {
+        return new Response(
+          JSON.stringify({ success: false, error: 'Sorry, this slot no longer has enough available seats. Please choose another time.' }),
+          { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 }
+        )
+      }
     }
 
-    // ── 4. Check slot availability (explicitly blocked slots) ──
-    const { data: blockedSlot } = await supabase
-      .from("slots")
-      .select("id")
-      .eq("salon_id", salonId)
-      .eq("slot_date", bookingDate)
-      .eq("slot_time", bookingTime)
-      .eq("status", "blocked")
-      .maybeSingle();
+    // 1.9 Price & Service validation
+    const numPeople = Math.max(1, Number(personCount) || 1)
+    let validatedSubtotal = Number(subtotal) || 0
 
-    if (blockedSlot) {
-      return new Response(
-        JSON.stringify({ success: false, error: "This slot is blocked and not available for booking." }),
-        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-      );
+    const serviceIds = Array.isArray(services) ? services.map((s: any) => s.id).filter(Boolean) : []
+    if (serviceIds.length > 0) {
+      const { data: dbServices } = await supabaseAdmin
+        .from('services')
+        .select('id, price, name')
+        .in('id', serviceIds)
+        .eq('salon_id', salonId)
+      
+      if (dbServices && dbServices.length > 0) {
+        const dbPriceMap = new Map(dbServices.map((s: any) => [s.id, Number(s.price) || 0]))
+        const catalogSubtotal = services.reduce((sum: number, s: any) => {
+          const p = dbPriceMap.has(s.id) ? dbPriceMap.get(s.id)! : (Number(s.price) || 0)
+          return sum + p
+        }, 0) * numPeople
+
+        // If client submitted subtotal significantly below catalog price, enforce catalog price
+        if (validatedSubtotal < catalogSubtotal * 0.9) {
+          validatedSubtotal = catalogSubtotal
+        }
+      }
     }
 
-    // ── 4b. Check seat capacity ──
-    const totalSeats = salon.total_seats || 4;
+    const { data: cfg } = await supabaseAdmin.from('platform_config').select('booking_fee').maybeSingle()
+    const verifiedPlatformFee = cfg?.booking_fee != null ? Number(cfg.booking_fee) : (platformFee != null ? Number(platformFee) : 25)
+    const safeTotalAmount = Math.max(0, Number(totalAmount) || 0)
 
-    const { data: activeBookings, error: bookingsErr } = await supabase
-      .from("bookings")
-      .select("person_count")
-      .eq("salon_id", salonId)
-      .eq("booking_date", bookingDate)
-      .eq("booking_time", bookingTime)
-      .neq("status", "cancelled")
-      .neq("status", "pending_payment");
+    // 2. Insert or reuse existing pending booking for this user/slot to prevent duplicates
+    let booking: any = null
+    const { data: existingPending } = await supabaseAdmin
+      .from('bookings')
+      .select('id')
+      .eq('customer_id', userId)
+      .eq('salon_id', salonId)
+      .eq('booking_date', bookingDate)
+      .eq('booking_time', bookingTime)
+      .eq('status', 'pending_payment')
+      .maybeSingle()
 
-    if (bookingsErr) {
-      console.error("Error checking bookings capacity:", bookingsErr);
-      return new Response(
-        JSON.stringify({ success: false, error: "Failed to verify slot capacity." }),
-        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-      );
-    }
+    if (existingPending) {
+      const { data: updatedBooking, error: updateError } = await supabaseAdmin
+        .from('bookings')
+        .update({
+          payment_method: paymentMethod,
+          payment_status: safePaymentStatus,
+          total_amount: safeTotalAmount,
+          subtotal: validatedSubtotal,
+          offer_discount: Number(offerDiscount) || 0,
+          platform_fee: verifiedPlatformFee,
+          gst_amount: Number(gstAmount) || 0,
+          person_count: numPeople,
+          duration_minutes: Number(durationMinutes) || 30,
+          services: services,
+          razorpay_payment_id: razorpayPaymentId || null,
+          updated_at: new Date().toISOString()
+        })
+        .eq('id', existingPending.id)
+        .select()
+        .single()
 
-    const bookedSeats = (activeBookings || []).reduce((sum: number, b: any) => sum + (b.person_count || 1), 0);
-    const remainingSeats = Math.max(0, totalSeats - bookedSeats);
-    const requestedSeats = personCount || 1;
-
-    if (requestedSeats > remainingSeats) {
-      return new Response(
-        JSON.stringify({ 
-          success: false, 
-          error: `Only ${remainingSeats} seat(s) are remaining for this slot time. You requested ${requestedSeats} seat(s).` 
-        }),
-        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-      );
-    }
-
-    // ── 5. Create booking record ──
-    const { data: booking, error: bookingErr } = await supabase
-      .from("bookings")
-      .insert({
-        customer_id: userId,
-        salon_id: salonId,
-        booking_date: bookingDate,
-        booking_time: bookingTime,
-        status: status || "upcoming", // 'upcoming', 'completed', 'cancelled'
-        payment_method: paymentMethod, // 'razorpay', 'upi_direct', 'cash'
-        payment_status: paymentStatus, // 'paid', 'pending', 'failed'
-        total_amount: totalAmount,
-        subtotal: subtotal,
-        offer_discount: offerDiscount,
-        platform_fee: platformFee,
-        gst_amount: gstAmount || 0,
-        person_count: personCount || 1,
-        duration_minutes: durationMinutes,
-        service_names: serviceNames,
-        razorpay_payment_id: razorpayPaymentId || null,
-        phonepe_merchant_transaction_id: phonepeMerchantTransactionId || null,
-        phonepe_transaction_id: phonepeTransactionId || null,
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-      })
-      .select("*")
-      .single();
-
-    if (bookingErr) {
-      console.error("Booking creation failed:", bookingErr);
-      return new Response(
-        JSON.stringify({ success: false, error: bookingErr.message || "Booking creation failed" }),
-        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-      );
-    }
-
-    // ── 6. Owner notification is intentionally NOT sent here ──
-    // Owner is only notified AFTER payment is verified (in verify-razorpay-payment).
-    // This prevents ghost bookings appearing in the owner panel when customer cancels payment.
-
-    // ── 7. Send customer pending notification only (if not pending_payment state) ──
-    if (status !== "pending_payment") {
-      await supabase
-        .from("notifications")
+      if (updateError) {
+        console.error('Booking update error:', updateError)
+        return new Response(
+          JSON.stringify({ success: false, error: updateError.message }),
+          { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 500 }
+        )
+      }
+      booking = updatedBooking
+    } else {
+      const { data: newBooking, error: bookingError } = await supabaseAdmin
+        .from('bookings')
         .insert({
-          target_user_id: userId,
-          type: "booking_confirmed",
-          title: `Booking Confirmed at ${salon.name}`,
-          message: `Your booking for ${bookingDate} at ${slotTimeLabel} is confirmed.`,
-          booking_id: booking.id,
-          is_read: false,
-          created_at: new Date().toISOString(),
+          customer_id: userId,
+          salon_id: salonId,
+          booking_date: bookingDate,
+          booking_time: bookingTime,
+          status: safeStatus,
+          payment_method: paymentMethod,
+          payment_status: safePaymentStatus,
+          total_amount: safeTotalAmount,
+          subtotal: validatedSubtotal,
+          offer_discount: Number(offerDiscount) || 0,
+          platform_fee: verifiedPlatformFee,
+          gst_amount: Number(gstAmount) || 0,
+          person_count: numPeople,
+          duration_minutes: Number(durationMinutes) || 30,
+          services: services,
+          razorpay_payment_id: razorpayPaymentId || null,
         })
         .select()
-        .maybeSingle();
+        .single()
+
+      if (bookingError) {
+        console.error('Booking insert error:', bookingError)
+        return new Response(
+          JSON.stringify({ success: false, error: bookingError.message }),
+          { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 500 }
+        )
+      }
+      booking = newBooking
     }
 
-    // ── 8. Return success response ──
-    return new Response(
-      JSON.stringify({
-        success: true,
-        data: booking,
-        message: "Booking created successfully",
-      }),
-      { headers: { ...corsHeaders, "Content-Type": "application/json" } }
-    );
-  } catch (err: any) {
-    console.error("create-booking edge function error:", err);
-    return new Response(
-      JSON.stringify({ success: false, error: err.message || "Internal server error" }),
-      { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-    );
-  }
-});
+    // 3. Insert owner booking alert ONLY after payment is confirmed (not during pending Razorpay checkout)
+    // For Razorpay: the alert is sent by verify-razorpay-payment after signature check
+    // For UPI/cash (non-pending): fire immediately
+    if (safePaymentStatus !== 'pending' && safeStatus !== 'pending_payment') {
+      const { data: salonOwner } = await supabaseAdmin
+        .from('salons')
+        .select('owner_id')
+        .eq('id', salonId)
+        .single()
 
+      if (salonOwner?.owner_id) {
+        const { error: alertErr } = await supabaseAdmin.from('owner_booking_alerts').insert({
+          owner_id: salonOwner.owner_id,
+          salon_id: salonId,
+          booking_id: booking.id,
+          customer_name: customerName || 'Customer',
+          service_summary: serviceNames || 'Service',
+          booking_time: slotTimeLabel || bookingTime,
+          is_read: false,
+        })
+        if (alertErr) {
+          console.error('owner_booking_alerts insert error:', alertErr.message)
+        }
+      }
+    }
+
+    return new Response(
+      JSON.stringify({ success: true, data: booking }),
+      { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 }
+    )
+
+  } catch (err) {
+    console.error('Create Booking Error:', err)
+    return new Response(
+      JSON.stringify({ success: false, error: err instanceof Error ? err.message : String(err) }),
+      { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 500 }
+    )
+  }
+})

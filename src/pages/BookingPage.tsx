@@ -66,7 +66,7 @@ const BookingPage = () => {
       // 2. Fetch active bookings to calculate seat capacity
       const { data: bookingsData } = await supabase
         .from("bookings")
-        .select("booking_time, person_count")
+        .select("booking_time, person_count, status, payment_status, payment_method")
         .eq("salon_id", salon.id)
         .eq("booking_date", dateKey)
         .neq("status", "cancelled");
@@ -74,6 +74,10 @@ const BookingPage = () => {
       const seatsMap: Record<string, number> = {};
       if (bookingsData) {
         for (const bk of bookingsData) {
+          // Unconfirmed online bookings do not hold seats permanently
+          if (bk.status === "pending_payment") continue;
+          if (bk.payment_method === "razorpay" && bk.payment_status === "pending") continue;
+
           // Normalize to handle potential formatting mismatches ("H:MM AM/PM")
           const upper = (bk.booking_time || "").trim().toUpperCase();
           const ampmMatch = upper.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/);
