@@ -69,14 +69,15 @@ export const playCustomerVoice = (type: CustomerVoiceClipType = "notif") => {
 
     const lang = getCustomerVoiceLang();
     const fileMap: Record<CustomerVoiceClipType, string> = {
-      notif: `/audio/notif-${lang}.mp3`,
-      pending_expired: `/audio/pending-expired-${lang}.mp3`,
-      cancelled: `/audio/cancelled-${lang}.mp3`,
-      test: `/audio/voice-test-${lang}.mp3`,
+      notif: `/audio/notif-${lang}.mp3?v=2`,
+      pending_expired: `/audio/pending-expired-${lang}.mp3?v=2`,
+      cancelled: `/audio/cancelled-${lang}.mp3?v=2`,
+      test: `/audio/voice-test-${lang}.mp3?v=2`,
     };
 
     const audio = new Audio(fileMap[type]);
     audio.volume = 1.0;
+    audio.load();
     activeCustomerAudio = audio;
 
     setTimeout(() => {
