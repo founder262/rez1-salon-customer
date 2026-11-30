@@ -6,6 +6,8 @@ import BackButton from "@/components/BackButton";
 import Logo from "@/components/Logo";
 import { supabase } from "@/lib/supabase";
 import { toast } from "sonner";
+import { getBookingSlotDateTime, FREE_CANCEL_MIN_MINUTES } from "@/lib/utils";
+import { getBookingSlotDateTime, FREE_CANCEL_MIN_MINUTES } from "@/lib/utils";
 
 type Tab = "upcoming" | "pending" | "completed" | "cancelled";
 
@@ -241,6 +243,13 @@ const BookingsPage = () => {
       const requiredSeats = b.person_count || 1;
       const totalSeats = salonData.total_seats || 4;
 
+      const slotDt = getBookingSlotDateTime(b.booking_date, b.booking_time);
+      if (slotDt && (slotDt.getTime() - Date.now()) < 30 * 60 * 1000) {
+        toast.error("Slots must be booked at least 30 minutes before the appointment time. Please cancel and choose a later slot.", { id: checkToast, duration: 7000 });
+        setIsPayingBookingId(null);
+        return;
+      }
+
       if (currentBookedSeats + requiredSeats > totalSeats) {
         toast.error("Sorry, this slot no longer has available seats. Please cancel or choose another time.", { id: checkToast, duration: 7000 });
         setIsPayingBookingId(null);
@@ -385,9 +394,14 @@ const BookingsPage = () => {
         toast.success("Pending booking cancelled successfully.");
       } else {
         const refundAmt = data.refund_amount ?? getRefundPreview(cancelTarget).refundAmount;
-        if (data.refund_status === "processing" || (refundAmt > 0 && data.refund_status !== 'failed')) {
+        if (data.refund_status === "no_refund") {
+          toast.info(
+            "Booking cancelled. No refund is applicable as cancellation was within 1 hour of the appointment.",
+            { duration: 8000 }
+          );
+        } else if (data.refund_status === "processing" || (refundAmt > 0 && data.refund_status !== 'failed')) {
           toast.success(
-            `Booking cancelled! Refund of ₹${refundAmt} initiated — will be credited within 2–7 business days depending on your bank. Platform fee ₹${data.platform_fee ?? 25} is non-refundable.`,
+            `Booking cancelled! Refund of ₹${refundAmt} initiated — will be credited within 2–7 business days depending on your bank. Transaction/platform fee ₹${data.platform_fee ?? 25} is non-refundable.`,
             { duration: 8000 }
           );
         } else if (data.refund_status === 'failed') {
@@ -449,15 +463,18 @@ const BookingsPage = () => {
     }
   };
 
-  // Compute refund preview for modal
+  // Compute refund preview for modal (1+ hour before slot -> full service refund excl. transaction fee; < 1 hour -> no refund)
   const getRefundPreview = (b: any) => {
-    const subtotal      = Number(b.subtotal       ?? 0);
-    const offerDiscount = Number(b.offer_discount ?? 0);
-    const platformFee   = Number(b.platform_fee   ?? 25);
-    const totalAmount   = Number(b.total_amount   ?? 0);
+    const subtotal      = Number(b?.subtotal       ?? 0);
+    const offerDiscount = Number(b?.offer_discount ?? 0);
+    const platformFee   = Number(b?.platform_fee   ?? 25);
+    const totalAmount   = Number(b?.total_amount   ?? 0);
+    const slotDt        = getBookingSlotDateTime(b?.booking_date, b?.booking_time);
+    const minutesUntilSlot = slotDt ? (slotDt.getTime() - Date.now()) / 60000 : 9999;
+    const isEligibleForRefund = minutesUntilSlot >= FREE_CANCEL_MIN_MINUTES;
     const serviceAmount = subtotal - offerDiscount;
-    const refundAmount  = Math.max(0, Math.min(serviceAmount, totalAmount - platformFee));
-    return { refundAmount, platformFee };
+    const refundAmount  = isEligibleForRefund ? Math.max(0, Math.min(serviceAmount, totalAmount - platformFee)) : 0;
+    return { refundAmount, platformFee, isEligibleForRefund };
   };
 
   // Refund status badge helpers
@@ -491,6 +508,20 @@ const BookingsPage = () => {
       return (
         <span className="inline-flex items-center gap-1 rounded-full bg-purple-500/15 px-2.5 py-1 text-[10px] font-bold text-purple-400">
           🚨 Refund Help Requested · Admin Reviewing
+        </span>
+      );
+    }
+    if (status === "no_refund") {
+      return (
+        <span className="inline-flex items-center gap-1 rounded-full bg-zinc-500/15 px-2.5 py-1 text-[10px] font-bold text-zinc-400">
+          No Refund (&lt; 1 hr before slot)
+        </span>
+      );
+    }
+    if (status === "no_refund") {
+      return (
+        <span className="inline-flex items-center gap-1 rounded-full bg-zinc-500/15 px-2.5 py-1 text-[10px] font-bold text-zinc-400">
+          No Refund (&lt; 1 hr before slot)
         </span>
       );
     }
@@ -589,27 +620,38 @@ const BookingsPage = () => {
 
                 {/* Refund breakdown */}
                 {(() => {
-                  const { refundAmount, platformFee } = getRefundPreview(cancelTarget);
+                  const { refundAmount, platformFee, isEligibleForRefund } = getRefundPreview(cancelTarget);
                   const isPaid = cancelTarget?.payment_status === "paid";
 
                   return isPaid ? (
-                    <div className="rounded-xl p-3 space-y-2" style={{ background: "rgba(184,134,11,0.08)", border: "1px solid rgba(184,134,11,0.2)" }}>
-                      <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: "#B8860B" }}>
-                        Refund Breakdown
-                      </p>
-                      <div className="flex justify-between text-xs" style={{ color: "#bbb" }}>
-                        <span>Service Amount (refundable)</span>
-                        <span className="font-bold text-green-400">₹{refundAmount}</span>
+                    !isEligibleForRefund ? (
+                      <div className="rounded-xl p-3 space-y-1.5" style={{ background: "rgba(227,24,55,0.08)", border: "1px solid rgba(227,24,55,0.25)" }}>
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-red-400">
+                          No Refund Applicable
+                        </p>
+                        <p className="text-xs text-red-300/90">
+                          Cancellations made less than 1 hour before the appointment time are not eligible for a refund.
+                        </p>
                       </div>
-                      <div className="flex justify-between text-xs" style={{ color: "#bbb" }}>
-                        <span>Rez1 Platform Fee (non-refundable)</span>
-                        <span className="font-bold text-red-400">₹{platformFee}</span>
+                    ) : (
+                      <div className="rounded-xl p-3 space-y-2" style={{ background: "rgba(184,134,11,0.08)", border: "1px solid rgba(184,134,11,0.2)" }}>
+                        <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: "#B8860B" }}>
+                          Refund Breakdown
+                        </p>
+                        <div className="flex justify-between text-xs" style={{ color: "#bbb" }}>
+                          <span>Service Amount (refundable)</span>
+                          <span className="font-bold text-green-400">₹{refundAmount}</span>
+                        </div>
+                        <div className="flex justify-between text-xs" style={{ color: "#bbb" }}>
+                          <span>Transaction / Platform Fee (non-refundable)</span>
+                          <span className="font-bold text-red-400">₹{platformFee}</span>
+                        </div>
+                        <div className="border-t pt-2 flex justify-between text-xs font-bold" style={{ borderColor: "rgba(184,134,11,0.2)" }}>
+                          <span style={{ color: "#B8860B" }}>You will receive</span>
+                          <span style={{ color: "#B8860B" }}>₹{refundAmount} · within 2-7 business days</span>
+                        </div>
                       </div>
-                      <div className="border-t pt-2 flex justify-between text-xs font-bold" style={{ borderColor: "rgba(184,134,11,0.2)" }}>
-                        <span style={{ color: "#B8860B" }}>You will receive</span>
-                        <span style={{ color: "#B8860B" }}>₹{refundAmount} · within 2-7 business days</span>
-                      </div>
-                    </div>
+                    )
                   ) : (
                     <div className="rounded-xl p-3" style={{ background: "rgba(255,255,255,0.04)" }}>
                       <p className="text-xs" style={{ color: "#aaa" }}>

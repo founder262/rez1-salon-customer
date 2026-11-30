@@ -82,23 +82,16 @@ const TermsPage = () => {
           <div className="rounded-2xl border border-border bg-muted/30 p-4 space-y-3">
             {[
               {
-                time: "24+ hours before",
-                label: "Full Refund",
-                desc: "Cancel at least 24 hours before your appointment to receive a 100% refund to your original payment method.",
+                time: "1+ hour before",
+                label: "Full Refund (excl. Transaction Charge)",
+                desc: "Cancel at least 1 hour before your appointment to receive a full refund of your service amount. The platform/transaction fee is non-refundable.",
                 color: "bg-green-500",
                 textColor: "text-green-600 dark:text-green-400",
               },
               {
-                time: "6–24 hours before",
-                label: "50% Refund",
-                desc: "Cancellations made between 6 and 24 hours before the appointment are eligible for a 50% refund.",
-                color: "bg-amber-500",
-                textColor: "text-amber-600 dark:text-amber-400",
-              },
-              {
-                time: "Less than 6 hours",
+                time: "Less than 1 hour",
                 label: "No Refund",
-                desc: "Cancellations within 6 hours of the scheduled appointment are non-refundable.",
+                desc: "Cancellations made less than 1 hour before the scheduled appointment time are not eligible for a refund.",
                 color: "bg-red-500",
                 textColor: "text-red-600 dark:text-red-400",
               },

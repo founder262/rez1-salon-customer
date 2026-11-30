@@ -287,14 +287,50 @@ Deno.serve(async (req) => {
     const baseRefundAmount = Math.max(0, Math.min(serviceAmount, booking.total_amount - platformFee))
 
     if (booking.payment_status === 'paid') {
-      refund_amount = baseRefundAmount
-      const rzpRes = await processRazorpayRefund(refund_amount, cancel_reason || 'Cancelled by customer')
-      if (rzpRes.ok) {
-        refund_status = 'processing'
-        refund_id = rzpRes.refundId
+      // Enforce 1-hour cancellation refund policy (IST +05:30):
+      // >= 60 mins before slot: full refund of service amount (platform/transaction fee non-refundable)
+      // < 60 mins before slot: no refund
+      let isEligibleForRefund = true
+      if (booking.booking_date && booking.booking_time) {
+        const rawT = String(booking.booking_time).trim().toUpperCase()
+        let h = 0, m = 0, validT = false
+        const ampmMatch = rawT.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/)
+        if (ampmMatch) {
+          h = parseInt(ampmMatch[1], 10)
+          m = parseInt(ampmMatch[2], 10)
+          if (ampmMatch[3] === 'PM' && h < 12) h += 12
+          if (ampmMatch[3] === 'AM' && h === 12) h = 0
+          validT = true
+        } else {
+          const parts = rawT.split(':')
+          if (parts.length >= 2) {
+            h = parseInt(parts[0], 10)
+            m = parseInt(parts[1], 10)
+            validT = !isNaN(h) && !isNaN(m)
+          }
+        }
+        if (validT) {
+          const slotUtcMs = new Date(`${booking.booking_date}T${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}:00+05:30`).getTime()
+          if (!isNaN(slotUtcMs)) {
+            const minutesUntilSlot = (slotUtcMs - Date.now()) / 60000
+            isEligibleForRefund = minutesUntilSlot >= 60
+          }
+        }
+      }
+
+      if (isEligibleForRefund) {
+        refund_amount = baseRefundAmount
+        const rzpRes = await processRazorpayRefund(refund_amount, cancel_reason || 'Cancelled by customer')
+        if (rzpRes.ok) {
+          refund_status = 'processing'
+          refund_id = rzpRes.refundId
+        } else {
+          console.error('Razorpay customer cancellation refund failed:', rzpRes.data)
+          refund_status = 'failed'
+        }
       } else {
-        console.error('Razorpay customer cancellation refund failed:', rzpRes.data)
-        refund_status = 'failed'
+        refund_amount = 0
+        refund_status = 'no_refund'
       }
     }
 
@@ -318,7 +354,9 @@ Deno.serve(async (req) => {
       target_id: booking.customer_id,
       title: '❌ Booking Cancelled',
       message: refund_status === 'processing'
-        ? `${message} A refund of ₹${refund_amount} has been initiated via Razorpay and will be credited within 5–7 business days.`
+        ? `${message} A refund of ₹${refund_amount} has been initiated via Razorpay and will be credited within 5–7 business days (transaction/platform fee is non-refundable).`
+        : refund_status === 'no_refund'
+        ? `${message} As it was cancelled less than 1 hour before the appointment, no refund is applicable.`
         : message,
       notif_type: 'booking',
       is_read: false,

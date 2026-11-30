@@ -8,6 +8,8 @@ export function cn(...inputs: ClassValue[]) {
 // Booking Constants
 export const BUFFER_TIME = 10;
 export const BOOKING_WINDOW_DAYS = 3;
+export const MIN_BOOKING_LEAD_MINUTES = 30;
+export const FREE_CANCEL_MIN_MINUTES = 60;
 
 export type TimeSlot = {
   time: string;
@@ -28,6 +30,31 @@ export function parseTimeStr(timeStr: string): number {
   if (ampm.toUpperCase() === "PM" && hours < 12) hours += 12;
   if (ampm.toUpperCase() === "AM" && hours === 12) hours = 0;
   return hours * 60 + mins;
+}
+
+/** Parse booking_date ("YYYY-MM-DD") and booking_time ("H:MM AM/PM" or "HH:MM") into a local Date */
+export function getBookingSlotDateTime(bookingDate: string, bookingTime: string): Date | null {
+  if (!bookingDate || !bookingTime) return null;
+  const raw = bookingTime.trim().toUpperCase();
+  let hours = 0;
+  let mins = 0;
+
+  const ampmMatch = raw.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/);
+  if (ampmMatch) {
+    hours = parseInt(ampmMatch[1], 10);
+    mins = parseInt(ampmMatch[2], 10);
+    if (ampmMatch[3] === "PM" && hours < 12) hours += 12;
+    if (ampmMatch[3] === "AM" && hours === 12) hours = 0;
+  } else {
+    const parts = raw.split(":");
+    if (parts.length < 2) return null;
+    hours = parseInt(parts[0], 10);
+    mins = parseInt(parts[1], 10);
+    if (isNaN(hours) || isNaN(mins)) return null;
+  }
+
+  const dt = new Date(`${bookingDate}T${hours.toString().padStart(2, "0")}:${mins.toString().padStart(2, "0")}:00`);
+  return isNaN(dt.getTime()) ? null : dt;
 }
 
 export function generateTimeSlots(date: Date, totalDuration: number, openTimeStr = "10:00 AM", closeTimeStr = "08:00 PM"): TimeSlot[] {
@@ -60,8 +87,8 @@ export function generateTimeSlots(date: Date, totalDuration: number, openTimeStr
     const actualDuration = totalDuration > BUFFER_TIME ? totalDuration - BUFFER_TIME : totalDuration;
     let available = (m + actualDuration) <= closeMinutes;
 
-    if (isToday && m <= currentMinutes) {
-      available = false; // block past slots
+    if (isToday && m < currentMinutes + MIN_BOOKING_LEAD_MINUTES) {
+      available = false; // slots must be booked at least 30 mins in advance
     }
 
     slots.push({

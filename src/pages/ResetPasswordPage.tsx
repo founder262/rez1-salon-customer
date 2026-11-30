@@ -2,21 +2,31 @@ import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import Logomark from "@/components/Logo";
-import { Lock, Eye, EyeOff, CheckCircle2 } from "lucide-react";
+import { Lock, Eye, EyeOff, CheckCircle2, Check } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { toast } from "sonner";
 
 const ResetPasswordPage = () => {
   const navigate = useNavigate();
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState("");
 
+  const passwordRules = [
+    { label: "Min. 8 characters", met: password.length >= 8 },
+    { label: "1 lowercase (a–z)", met: /[a-z]/.test(password) },
+    { label: "1 uppercase (A–Z)", met: /[A-Z]/.test(password) },
+    { label: "1 digit (0–9)", met: /[0-9]/.test(password) },
+    { label: "1 symbol (!@#$...)", met: /[^A-Za-z0-9]/.test(password) },
+  ];
+  const isPasswordStrong = passwordRules.every((r) => r.met);
+  const passwordsMatch = confirmPassword.length > 0 && password === confirmPassword;
+
   useEffect(() => {
-    // Supabase will automatically handle the access_token in the URL hash
-    // We just need to check if there is a hash when the component mounts
     const hash = window.location.hash;
     if (!hash || !hash.includes("access_token")) {
       toast.error("Invalid or expired password reset link.");
@@ -25,8 +35,12 @@ const ResetPasswordPage = () => {
   }, [navigate]);
 
   const handleUpdate = async () => {
-    if (password.length < 6) {
-      setError("Password must be at least 6 characters long.");
+    if (!isPasswordStrong) {
+      setError("Password must be at least 8 characters with lowercase, uppercase, a digit, and a symbol.");
+      return;
+    }
+    if (password !== confirmPassword) {
+      setError("Passwords do not match.");
       return;
     }
     setError("");
@@ -83,7 +97,7 @@ const ResetPasswordPage = () => {
               </button>
             </div>
           ) : (
-            <div className="flex flex-col gap-6">
+            <div className="flex flex-col gap-5">
               <div className="flex flex-col gap-2">
                 <label className="text-xs font-bold text-[#888] uppercase tracking-wider ml-1">New Password</label>
                 <div className="relative">
@@ -92,10 +106,10 @@ const ResetPasswordPage = () => {
                     type={showPassword ? "text" : "password"}
                     value={password}
                     onChange={(e) => { setPassword(e.target.value); setError(""); }}
-                    placeholder="••••••••"
-                    className="w-full rounded-2xl border border-[#1A1A1F] bg-[#0A0A0F] pl-11 pr-11 py-3.5 text-sm text-white outline-none placeholder:text-[#333] tracking-[0.2em] focus:border-[#B8860B] transition-colors"
+                    placeholder="Min. 8 chars (A-Z, a-z, 0-9, symbol)"
+                    className="w-full rounded-2xl border border-[#1A1A1F] bg-[#0A0A0F] pl-11 pr-11 py-3.5 text-sm text-white outline-none placeholder:text-[#444] focus:border-[#B8860B] transition-colors"
                   />
-                  <button 
+                  <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
                     className="absolute right-4 top-1/2 -translate-y-1/2 text-[#555] hover:text-[#888]"
@@ -103,9 +117,53 @@ const ResetPasswordPage = () => {
                     {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
                 </div>
-                {error && <p className="text-[10px] text-destructive ml-1">{error}</p>}
-                <p className="text-[10px] text-[#555] ml-1 mt-1">Must be at least 6 characters.</p>
+                <div className="grid grid-cols-2 gap-1.5 pt-1 px-1">
+                  {passwordRules.map((rule) => (
+                    <div
+                      key={rule.label}
+                      className={`flex items-center gap-1.5 text-[11px] ${
+                        rule.met ? "text-green-400" : "text-[#666]"
+                      }`}
+                    >
+                      <Check className={`h-3 w-3 shrink-0 ${rule.met ? "opacity-100" : "opacity-30"}`} />
+                      <span>{rule.label}</span>
+                    </div>
+                  ))}
+                </div>
               </div>
+
+              <div className="flex flex-col gap-2">
+                <label className="text-xs font-bold text-[#888] uppercase tracking-wider ml-1">Confirm New Password</label>
+                <div className="relative">
+                  <Lock className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-[#555]" />
+                  <input
+                    type={showConfirmPassword ? "text" : "password"}
+                    value={confirmPassword}
+                    onChange={(e) => { setConfirmPassword(e.target.value); setError(""); }}
+                    placeholder="Re-enter your new password"
+                    className={`w-full rounded-2xl border bg-[#0A0A0F] pl-11 pr-16 py-3.5 text-sm text-white outline-none placeholder:text-[#444] transition-colors ${
+                      passwordsMatch ? "border-green-500/60 focus:border-green-500" : "border-[#1A1A1F] focus:border-[#B8860B]"
+                    }`}
+                  />
+                  <div className="absolute right-4 top-1/2 -translate-y-1/2 flex items-center gap-2">
+                    {passwordsMatch && <CheckCircle2 className="h-4 w-4 text-green-400" />}
+                    <button
+                      type="button"
+                      onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                      className="text-[#555] hover:text-[#888]"
+                    >
+                      {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
+                </div>
+                {confirmPassword.length > 0 && (
+                  <p className={`text-[11px] ml-1 ${passwordsMatch ? "text-green-400" : "text-destructive"}`}>
+                    {passwordsMatch ? "Passwords match" : "Passwords do not match"}
+                  </p>
+                )}
+              </div>
+
+              {error && <p className="text-xs text-destructive ml-1">{error}</p>}
 
               <button
                 onClick={handleUpdate}

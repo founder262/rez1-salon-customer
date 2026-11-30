@@ -66,6 +66,35 @@ Deno.serve(async (req) => {
       ? (paymentMethod === 'razorpay' ? 'pending_payment' : 'upcoming')
       : (status || (paymentMethod === 'razorpay' ? 'pending_payment' : 'upcoming'))
 
+    // 0.5 Enforce minimum 30-minute advance booking lead time (IST +05:30)
+    const getSlotUtcMs = (dStr: string, tStr: string): number | null => {
+      if (!dStr || !tStr) return null
+      const raw = tStr.trim().toUpperCase()
+      let h = 0, m = 0
+      const ampmMatch = raw.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/)
+      if (ampmMatch) {
+        h = parseInt(ampmMatch[1], 10)
+        m = parseInt(ampmMatch[2], 10)
+        if (ampmMatch[3] === 'PM' && h < 12) h += 12
+        if (ampmMatch[3] === 'AM' && h === 12) h = 0
+      } else {
+        const parts = raw.split(':')
+        if (parts.length < 2) return null
+        h = parseInt(parts[0], 10)
+        m = parseInt(parts[1], 10)
+        if (isNaN(h) || isNaN(m)) return null
+      }
+      const ms = new Date(`${dStr}T${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}:00+05:30`).getTime()
+      return isNaN(ms) ? null : ms
+    }
+    const slotUtcMs = getSlotUtcMs(bookingDate, bookingTime)
+    if (slotUtcMs !== null && (slotUtcMs - Date.now()) < 30 * 60 * 1000) {
+      return new Response(
+        JSON.stringify({ success: false, error: 'Slots must be booked at least 30 minutes before the appointment time.' }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 }
+      )
+    }
+
     // 1. Ensure customer record exists (upsert so it's idempotent)
     if (customerName) {
       const { data: authUser } = await supabaseAdmin.auth.admin.getUserById(userId)

@@ -2,7 +2,7 @@ import { useState, FormEvent } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { motion } from "framer-motion";
 import Logomark from "@/components/Logo";
-import { Eye, EyeOff, Loader2 } from "lucide-react";
+import { Eye, EyeOff, Loader2, Check, CheckCircle2 } from "lucide-react";
 import { LegalConsent } from "@/components/LegalConsent";
 import { supabase } from "@/lib/supabase";
 import { toast } from "sonner";
@@ -21,10 +21,20 @@ const SignUpPage = () => {
   const [loading, setLoading] = useState(false);
   const [isConsented, setIsConsented] = useState(false);
 
+  const passwordRules = [
+    { label: "Min. 8 characters", met: password.length >= 8 },
+    { label: "1 lowercase (a–z)", met: /[a-z]/.test(password) },
+    { label: "1 uppercase (A–Z)", met: /[A-Z]/.test(password) },
+    { label: "1 digit (0–9)", met: /[0-9]/.test(password) },
+    { label: "1 symbol (!@#$...)", met: /[^A-Za-z0-9]/.test(password) },
+  ];
+  const isPasswordStrong = passwordRules.every((r) => r.met);
+  const passwordsMatch = confirmPassword.length > 0 && password === confirmPassword;
+
   const validate = (): string | null => {
     if (!fullName.trim()) return "Full name is required";
     if (!email.trim() || !email.includes("@")) return "Valid email is required";
-    if (password.length < 6) return "Password must be at least 6 characters";
+    if (!isPasswordStrong) return "Password must be at least 8 characters with lowercase, uppercase, a digit, and a symbol";
     if (password !== confirmPassword) return "Passwords do not match";
     if (phone.replace(/\D/g, "").length < 10) return "Valid phone number is required";
     return null;
@@ -33,7 +43,6 @@ const SignUpPage = () => {
   const handleSignUp = async (e: FormEvent) => {
     e.preventDefault();
 
-    // Terms & Conditions validation
     if (!isConsented) {
       toast.warning("Please accept the Terms & Conditions and Privacy Policy before continuing.", {
         duration: 4000,
@@ -66,7 +75,7 @@ const SignUpPage = () => {
       if (error.message.toLowerCase().includes("already registered") || error.message.toLowerCase().includes("already exists")) {
         userMessage = "An account with this email already exists. Please sign in instead.";
       } else if (error.message.toLowerCase().includes("weak password") || error.message.toLowerCase().includes("password")) {
-        userMessage = "Password is too weak. Please use at least 8 characters with letters and numbers.";
+        userMessage = "Password is too weak. Please use at least 8 characters with lowercase, uppercase, a digit, and a symbol.";
       } else if (error.message.toLowerCase().includes("invalid email")) {
         userMessage = "Please enter a valid email address.";
       } else if (error.message.toLowerCase().includes("network") || error.message.toLowerCase().includes("fetch")) {
@@ -79,7 +88,6 @@ const SignUpPage = () => {
 
     if (data.user) {
       if (!data.session) {
-        // Email confirmation is enabled — user must verify email before logging in
         toast.success(
           "A confirmation email has been sent to your registered email address. Please verify your email before signing in.",
           {
@@ -90,7 +98,6 @@ const SignUpPage = () => {
         );
         navigate("/login");
       } else {
-        // Email confirmations are disabled — session available immediately
         await supabase.from("customers").upsert(
           {
             id: data.user.id,
@@ -194,7 +201,7 @@ const SignUpPage = () => {
                 type={showPassword ? "text" : "password"}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="At least 6 characters"
+                placeholder="Min. 8 chars (A-Z, a-z, 0-9, symbol)"
                 autoComplete="new-password"
                 className="w-full rounded-2xl border border-[#1A1A1F] bg-[#0A0A0F] pl-4 pr-11 py-3 text-sm text-white outline-none placeholder:text-[#444] focus:border-[#B8860B] transition-colors"
               />
@@ -205,6 +212,19 @@ const SignUpPage = () => {
               >
                 {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5 pt-1 px-1">
+              {passwordRules.map((rule) => (
+                <div
+                  key={rule.label}
+                  className={`flex items-center gap-1.5 text-[11px] ${
+                    rule.met ? "text-green-400" : "text-[#666]"
+                  }`}
+                >
+                  <Check className={`h-3 w-3 shrink-0 ${rule.met ? "opacity-100" : "opacity-30"}`} />
+                  <span>{rule.label}</span>
+                </div>
+              ))}
             </div>
           </div>
 
@@ -217,16 +237,26 @@ const SignUpPage = () => {
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 placeholder="Re-enter your password"
                 autoComplete="new-password"
-                className="w-full rounded-2xl border border-[#1A1A1F] bg-[#0A0A0F] pl-4 pr-11 py-3 text-sm text-white outline-none placeholder:text-[#444] focus:border-[#B8860B] transition-colors"
+                className={`w-full rounded-2xl border bg-[#0A0A0F] pl-4 pr-16 py-3 text-sm text-white outline-none placeholder:text-[#444] transition-colors ${
+                  passwordsMatch ? "border-green-500/60 focus:border-green-500" : "border-[#1A1A1F] focus:border-[#B8860B]"
+                }`}
               />
-              <button
-                type="button"
-                onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                className="absolute right-4 top-1/2 -translate-y-1/2 text-[#666] hover:text-[#999]"
-              >
-                {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-              </button>
+              <div className="absolute right-4 top-1/2 -translate-y-1/2 flex items-center gap-2">
+                {passwordsMatch && <CheckCircle2 className="h-4 w-4 text-green-400" />}
+                <button
+                  type="button"
+                  onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                  className="text-[#666] hover:text-[#999]"
+                >
+                  {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
             </div>
+            {confirmPassword.length > 0 && (
+              <p className={`text-[11px] ml-1 ${passwordsMatch ? "text-green-400" : "text-destructive"}`}>
+                {passwordsMatch ? "Passwords match" : "Passwords do not match"}
+              </p>
+            )}
           </div>
 
           <div className="flex flex-col gap-1.5">
