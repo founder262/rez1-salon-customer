@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { Calendar, Clock, MapPin, X, AlertTriangle, RefreshCcw, AlertCircle, CreditCard, Loader2 } from "lucide-react";
 import BackButton from "@/components/BackButton";
@@ -13,7 +13,18 @@ type Tab = "upcoming" | "pending" | "completed" | "cancelled";
 
 const BookingsPage = () => {
   const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState<Tab>("upcoming");
+  const [searchParams] = useSearchParams();
+  const initialTab = searchParams.get("tab");
+  const [activeTab, setActiveTab] = useState<Tab>(
+    initialTab === "pending" || initialTab === "completed" || initialTab === "cancelled" ? initialTab : "upcoming"
+  );
+
+  useEffect(() => {
+    const tabParam = searchParams.get("tab");
+    if (tabParam === "pending" || tabParam === "upcoming" || tabParam === "completed" || tabParam === "cancelled") {
+      setActiveTab(tabParam);
+    }
+  }, [searchParams]);
   const [bookings, setBookings] = useState<{
     upcoming: any[];
     pending: any[];
@@ -985,37 +996,74 @@ const BookingsPage = () => {
                 )}
 
                 {/* ── Action Buttons ── */}
-                {(b.status === "pending_payment" || (b.payment_method === "razorpay" && b.payment_status === "pending")) && b.status !== "cancelled" ? (
-                  <div className="mt-3 flex items-center gap-2 border-t border-border pt-3">
-                    <button
-                      onClick={() => handleCompletePayment(b)}
-                      disabled={isPayingBookingId === b.id}
-                      className="flex-1 flex items-center justify-center gap-1.5 rounded-xl py-2.5 px-3 text-xs font-bold text-white transition-all active:scale-[0.98] disabled:opacity-60 shadow-sm"
-                      style={{ background: "linear-gradient(135deg, #B8860B, #D4AF37)" }}
-                    >
-                      {isPayingBookingId === b.id ? (
-                        <>
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                          Checking Slot & Opening Payment...
-                        </>
-                      ) : (
-                        <>
-                          <CreditCard className="h-3.5 w-3.5" />
-                          Complete Payment
-                        </>
+                {(b.status === "pending_payment" || (b.payment_method === "razorpay" && b.payment_status === "pending")) && b.status !== "cancelled" ? (() => {
+                  const slotDt = getBookingSlotDateTime(b.booking_date, b.booking_time);
+                  const isSlotExpired = slotDt ? (slotDt.getTime() - Date.now()) < 30 * 60 * 1000 : false;
+                  const handleReschedulePending = () => {
+                    navigate(`/booking/${b.salon_id}`, {
+                      state: {
+                        pendingBookingId: b.id,
+                        personCount: b.person_count || 1,
+                        selectedServices: b.services?.map((s: any) => s.id) || [],
+                        servicesContent: b.services || [],
+                      }
+                    });
+                  };
+
+                  return (
+                    <div className="mt-3 space-y-2.5 border-t border-border pt-3">
+                      {isSlotExpired && (
+                        <div className="rounded-xl border border-red-500/25 bg-red-500/10 px-3 py-2 text-[11px] text-red-300">
+                          This slot time has passed (or is within 30 mins). Please reschedule to another date/time or cancel the booking.
+                        </div>
                       )}
-                    </button>
-                    <button
-                      onClick={() => { setCancelTarget(b); setCancelReason(""); }}
-                      disabled={isPayingBookingId === b.id}
-                      className="flex items-center gap-1 rounded-xl px-3 py-2.5 text-xs font-semibold text-red-400 transition-all active:scale-[0.97]"
-                      style={{ background: "rgba(227,24,55,0.08)", border: "1px solid rgba(227,24,55,0.18)" }}
-                    >
-                      <X className="h-3.5 w-3.5" />
-                      Cancel
-                    </button>
-                  </div>
-                ) : activeTab === "upcoming" ? (
+                      <div className="flex flex-wrap items-center gap-2">
+                        {!isSlotExpired && (
+                          <button
+                            onClick={() => handleCompletePayment(b)}
+                            disabled={isPayingBookingId === b.id}
+                            className="flex-1 min-w-[140px] flex items-center justify-center gap-1.5 rounded-xl py-2.5 px-3 text-xs font-bold text-white transition-all active:scale-[0.98] disabled:opacity-60 shadow-sm"
+                            style={{ background: "linear-gradient(135deg, #B8860B, #D4AF37)" }}
+                          >
+                            {isPayingBookingId === b.id ? (
+                              <>
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                Checking Slot...
+                              </>
+                            ) : (
+                              <>
+                                <CreditCard className="h-3.5 w-3.5" />
+                                Complete Payment
+                              </>
+                            )}
+                          </button>
+                        )}
+                        <button
+                          onClick={handleReschedulePending}
+                          disabled={isPayingBookingId === b.id}
+                          className={`flex items-center justify-center gap-1.5 rounded-xl py-2.5 px-3 text-xs font-bold transition-all active:scale-[0.98] ${
+                            isSlotExpired
+                              ? "flex-1 text-white shadow-sm"
+                              : "border border-primary/40 bg-primary/10 text-primary hover:bg-primary/20"
+                          }`}
+                          style={isSlotExpired ? { background: "linear-gradient(135deg, #B8860B, #D4AF37)" } : undefined}
+                        >
+                          <RefreshCcw className="h-3.5 w-3.5" />
+                          Reschedule
+                        </button>
+                        <button
+                          onClick={() => { setCancelTarget(b); setCancelReason(""); }}
+                          disabled={isPayingBookingId === b.id}
+                          className="flex items-center gap-1 rounded-xl px-3 py-2.5 text-xs font-semibold text-red-400 transition-all active:scale-[0.97]"
+                          style={{ background: "rgba(227,24,55,0.08)", border: "1px solid rgba(227,24,55,0.18)" }}
+                        >
+                          <X className="h-3.5 w-3.5" />
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })() : activeTab === "upcoming" ? (
                   <div className="mt-3 border-t border-border pt-3">
                     <button
                       onClick={() => { setCancelTarget(b); setCancelReason(""); }}

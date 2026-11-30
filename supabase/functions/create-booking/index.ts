@@ -32,6 +32,7 @@ Deno.serve(async (req) => {
       customerName,
       serviceNames,
       slotTimeLabel,
+      pendingBookingId,
     } = await req.json()
 
     if (!userId || !salonId || !bookingDate || !bookingTime) {
@@ -184,22 +185,41 @@ Deno.serve(async (req) => {
     const verifiedPlatformFee = cfg?.booking_fee != null ? Number(cfg.booking_fee) : (platformFee != null ? Number(platformFee) : 25)
     const safeTotalAmount = Math.max(0, Number(totalAmount) || 0)
 
-    // 2. Insert or reuse existing pending booking for this user/slot to prevent duplicates
+    // 2. Insert or reuse existing pending booking for this user/slot (or pendingBookingId reschedule) to prevent duplicates
     let booking: any = null
-    const { data: existingPending } = await supabaseAdmin
-      .from('bookings')
-      .select('id')
-      .eq('customer_id', userId)
-      .eq('salon_id', salonId)
-      .eq('booking_date', bookingDate)
-      .eq('booking_time', bookingTime)
-      .eq('status', 'pending_payment')
-      .maybeSingle()
+    let existingPending: any = null
+
+    if (pendingBookingId) {
+      const { data: byId } = await supabaseAdmin
+        .from('bookings')
+        .select('id')
+        .eq('id', pendingBookingId)
+        .eq('customer_id', userId)
+        .eq('status', 'pending_payment')
+        .maybeSingle()
+      existingPending = byId
+    }
+
+    if (!existingPending) {
+      const { data: bySlot } = await supabaseAdmin
+        .from('bookings')
+        .select('id')
+        .eq('customer_id', userId)
+        .eq('salon_id', salonId)
+        .eq('booking_date', bookingDate)
+        .eq('booking_time', bookingTime)
+        .eq('status', 'pending_payment')
+        .maybeSingle()
+      existingPending = bySlot
+    }
 
     if (existingPending) {
       const { data: updatedBooking, error: updateError } = await supabaseAdmin
         .from('bookings')
         .update({
+          salon_id: salonId,
+          booking_date: bookingDate,
+          booking_time: bookingTime,
           payment_method: paymentMethod,
           payment_status: safePaymentStatus,
           total_amount: safeTotalAmount,

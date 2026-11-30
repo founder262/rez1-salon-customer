@@ -97,6 +97,18 @@ const NotificationsPage = () => {
           {visibleNotifications.map((notif, i) => {
             const Icon = typeIcons[notif.notif_type] || Bell;
             const colorClass = typeColors[notif.notif_type] || "bg-muted text-muted-foreground";
+            const isPendingNotif =
+              (notif.title || "").toLowerCase().includes("pending") ||
+              (notif.message || "").toLowerCase().includes("pending");
+            const isBookingNotif = notif.notif_type === "booking" || isPendingNotif;
+
+            const handleNotifClick = () => {
+              if (isPendingNotif) {
+                navigate("/bookings?tab=pending");
+              } else if (isBookingNotif) {
+                navigate("/bookings");
+              }
+            };
             
             return (
               <motion.div
@@ -104,7 +116,10 @@ const NotificationsPage = () => {
                 initial={{ opacity: 0, x: -10 }}
                 animate={{ opacity: 1, x: 0 }}
                 transition={{ delay: i * 0.1 }}
-                className={`relative overflow-hidden rounded-3xl border border-border bg-card p-4 transition-all active:scale-[0.98] shadow-sm`}
+                onClick={isBookingNotif ? handleNotifClick : undefined}
+                className={`relative overflow-hidden rounded-3xl border border-border bg-card p-4 transition-all active:scale-[0.98] shadow-sm ${
+                  isBookingNotif ? "cursor-pointer hover:border-primary/40" : ""
+                }`}
               >
                 
                 <div className="flex gap-4">
@@ -120,6 +135,11 @@ const NotificationsPage = () => {
                     <p className="mt-1 text-xs text-muted-foreground leading-relaxed">
                       {notif.message}
                     </p>
+                    {isPendingNotif && (
+                      <span className="mt-1.5 inline-block text-[11px] font-bold text-amber-400">
+                        Tap to view Pending Bookings →
+                      </span>
+                    )}
                     <span className="mt-2 block text-[10px] font-bold uppercase tracking-wider text-muted-foreground/60">
                       {new Date(notif.created_at).toLocaleString()}
                     </span>

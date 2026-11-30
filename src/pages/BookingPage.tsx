@@ -406,6 +406,7 @@ const BookingPage = () => {
                     personCount,
                     servicesContent: selectedServices,
                     reschedulingBookingId: (location.state as any)?.reschedulingBookingId,
+                    pendingBookingId: (location.state as any)?.pendingBookingId,
                   },
                 })
               }

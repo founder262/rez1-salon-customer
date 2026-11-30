@@ -148,6 +148,7 @@ const BookingSummaryPage = () => {
         serviceNames,
         customerName,
         slotTimeLabel: formatSlotLabel(selectedSlot),
+        pendingBookingId: state?.pendingBookingId || null,
       }
     });
 
@@ -795,7 +796,7 @@ const BookingSummaryPage = () => {
               <Clock className="h-5 w-5" />
             </div>
             <p className="text-sm font-medium text-foreground">
-              {totalDuration} min service + {BUFFER_TIME} min buffer
+              {totalDuration} min service
             </p>
           </div>
         </div>
