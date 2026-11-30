@@ -55,25 +55,33 @@ const playChime = async () => {
   playTone(880.0, now + 0.15, 0.4);
 };
 
-export const speakCustomerNotification = (englishText: string, tamilText: string) => {
+export const speakCustomerNotification = (englishText: string, tamilText: string, tamilPhoneticText?: string) => {
   if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
   try {
     speechSynthesis.cancel();
     setTimeout(() => {
       const lang = getCustomerVoiceLang();
       const voices = speechSynthesis.getVoices();
-      const text = lang === "ta" ? tamilText : englishText;
+      const taVoice =
+        lang === "ta"
+          ? voices.find((v) => v.lang.toLowerCase().startsWith("ta") || v.name.toLowerCase().includes("tamil"))
+          : undefined;
+
+      const text =
+        lang === "ta"
+          ? taVoice
+            ? tamilText
+            : tamilPhoneticText || englishText
+          : englishText;
+
       const utterance = new SpeechSynthesisUtterance(text);
-      utterance.lang = lang === "ta" ? "ta-IN" : "en-IN";
+      utterance.lang = lang === "ta" && taVoice ? "ta-IN" : "en-IN";
       utterance.rate = 0.95;
       utterance.pitch = 1.05;
       utterance.volume = 1;
 
-      if (lang === "ta") {
-        const taVoice = voices.find(
-          (v) => v.lang.toLowerCase().startsWith("ta") || v.name.toLowerCase().includes("tamil")
-        );
-        if (taVoice) utterance.voice = taVoice;
+      if (taVoice) {
+        utterance.voice = taVoice;
       } else {
         const enVoice = voices.find((v) => v.lang.startsWith("en"));
         if (enVoice) utterance.voice = enVoice;
