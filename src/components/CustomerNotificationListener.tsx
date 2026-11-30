@@ -3,6 +3,18 @@ import { toast } from "sonner";
 import { supabase } from "@/lib/supabase";
 import { getBookingSlotDateTime } from "@/lib/utils";
 
+const CUSTOMER_VOICE_LANG_KEY = "rez1-customer-notif-voice-lang";
+export type CustomerVoiceLang = "en" | "ta";
+
+export const getCustomerVoiceLang = (): CustomerVoiceLang => {
+  const stored = localStorage.getItem(CUSTOMER_VOICE_LANG_KEY);
+  return stored === "ta" ? "ta" : "en";
+};
+
+export const setCustomerVoiceLang = (lang: CustomerVoiceLang) => {
+  localStorage.setItem(CUSTOMER_VOICE_LANG_KEY, lang);
+};
+
 let audioCtx: AudioContext | null = null;
 const getAudioContext = () => {
   if (!audioCtx) {
@@ -43,6 +55,35 @@ const playChime = async () => {
   playTone(880.0, now + 0.15, 0.4);
 };
 
+export const speakCustomerNotification = (englishText: string, tamilText: string) => {
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+  try {
+    speechSynthesis.cancel();
+    setTimeout(() => {
+      const lang = getCustomerVoiceLang();
+      const voices = speechSynthesis.getVoices();
+      const text = lang === "ta" ? tamilText : englishText;
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = lang === "ta" ? "ta-IN" : "en-IN";
+      utterance.rate = 0.95;
+      utterance.pitch = 1.05;
+      utterance.volume = 1;
+
+      if (lang === "ta") {
+        const taVoice = voices.find(
+          (v) => v.lang.toLowerCase().startsWith("ta") || v.name.toLowerCase().includes("tamil")
+        );
+        if (taVoice) utterance.voice = taVoice;
+      } else {
+        const enVoice = voices.find((v) => v.lang.startsWith("en"));
+        if (enVoice) utterance.voice = enVoice;
+      }
+
+      speechSynthesis.speak(utterance);
+    }, 650);
+  } catch (_) {}
+};
+
 export function CustomerNotificationListener() {
   useEffect(() => {
     let channelNotifs: ReturnType<typeof supabase.channel> | null = null;
@@ -69,7 +110,6 @@ export function CustomerNotificationListener() {
           const slotDt = getBookingSlotDateTime(bk.booking_date, bk.booking_time);
           if (!slotDt) continue;
 
-          // Trigger notification if slot date/time has passed or is within the 30-min cutoff
           if (slotDt.getTime() - Date.now() < 30 * 60 * 1000) {
             const key = `${bk.id}_${bk.booking_date}_${bk.booking_time}`;
             if (notifiedKeys.includes(key)) continue;
@@ -81,7 +121,6 @@ export function CustomerNotificationListener() {
               month: "short",
             });
 
-            // Persist notification in DB so it appears in NotificationsPage too
             await supabase.functions.invoke("admin-api", {
               body: {
                 action: "INSERT",
@@ -112,6 +151,10 @@ export function CustomerNotificationListener() {
             try {
               playChime();
             } catch (_) {}
+            speakCustomerNotification(
+              `Your pending booking at ${salonName} has passed. Please reschedule or cancel.`,
+              `${salonName} நிலுவையில் உள்ள புக்கிங் நேரம் முடிந்துவிட்டது. தயவு செய்து வேறு நேரத்திற்கு மாற்றவும் அல்லது ரத்து செய்யவும்.`
+            );
           }
         }
 
@@ -127,11 +170,9 @@ export function CustomerNotificationListener() {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return;
 
-      // Check expired pending bookings on load and every 60s
       checkExpiredPendingBookings(user.id);
       expiredInterval = setInterval(() => checkExpiredPendingBookings(user.id), 60000);
 
-      // 1. Direct Notifications Subscription
       channelNotifs = supabase
         .channel(`customer-notifs-${user.id}`)
         .on(
@@ -162,11 +203,16 @@ export function CustomerNotificationListener() {
             } catch (e) {
               console.warn("Could not play sound:", e);
             }
+            const cleanTitle = String(notif.title || "New notification").replace(/[^\w\s.,!?:-]/g, "");
+            const cleanMsg = String(notif.message || "");
+            speakCustomerNotification(
+              `${cleanTitle}. ${cleanMsg}`,
+              `புதிய அறிவிப்பு. ${cleanMsg}`
+            );
           }
         )
         .subscribe();
 
-      // 2. Direct Bookings Update Subscription
       channelBookings = supabase
         .channel(`customer-bookings-${user.id}`)
         .on(
@@ -180,7 +226,6 @@ export function CustomerNotificationListener() {
           (payload) => {
             const booking = payload.new as any;
 
-            // If the booking was cancelled by the salon owner
             if (booking.status === "cancelled" && booking.cancelled_by === "owner") {
               toast.error("⚠️ Booking Cancelled by Salon", {
                 description: `Emergency: your booking on ${new Date(booking.booking_date + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short" })} at ${booking.booking_time} was cancelled by the salon. Please select a reschedule slot or request a full refund.`,
@@ -192,6 +237,10 @@ export function CustomerNotificationListener() {
               } catch (e) {
                 console.warn("Could not play sound:", e);
               }
+              speakCustomerNotification(
+                "Your booking was cancelled by the salon. You can reschedule or request a full refund.",
+                "சலூன் மூலம் உங்கள் புக்கிங் ரத்து செய்யப்பட்டுள்ளது. நீங்கள் வேறு நேரத்திற்கு மாற்றலாம் அல்லது முழு பணத்தைத் திரும்பப் பெறலாம்."
+              );
 
               window.dispatchEvent(new Event("rez1-bookings-reload"));
             }

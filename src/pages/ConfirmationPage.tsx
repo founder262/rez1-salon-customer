@@ -21,11 +21,11 @@ const ConfirmationPage = () => {
   // Try to use bookingData if present, fallback to raw state if mocked
   const selectedSlot = bookingData?.booking_time || state?.selectedSlot || "";
   const selectedDay = bookingData?.booking_date 
-    ? new Date(bookingData.booking_date) 
+    ? new Date(`${bookingData.booking_date}T00:00:00`) 
     : state?.selectedDay 
       ? new Date(state.selectedDay) 
       : new Date();
-  const personCount = state?.personCount || 1;
+  const personCount = state?.personCount || bookingData?.person_count || 1;
 
   useEffect(() => {
     const fetchSalon = async () => {
@@ -41,10 +41,12 @@ const ConfirmationPage = () => {
 
   const formatSlotLabel = (time: string) => {
     if (!time) return "";
+    if (time.includes("AM") || time.includes("PM")) return time;
     const [h, m] = time.split(":").map(Number);
+    if (isNaN(h) || isNaN(m)) return time;
     const hour12 = h === 0 ? 12 : (h > 12 ? h - 12 : h);
     const ampm = h >= 12 ? "PM" : "AM";
-    return `${hour12}:${m?.toString().padStart(2, "0") || "00"} ${ampm}`;
+    return `${hour12}:${m.toString().padStart(2, "0")} ${ampm}`;
   };
 
   return (

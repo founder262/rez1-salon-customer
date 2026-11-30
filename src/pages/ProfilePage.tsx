@@ -6,8 +6,15 @@ import {
   Calendar, Heart,  
   Bell, ShieldCheck, Mail, Phone,
   Settings, HelpCircle, Info, Star,
-  ArrowLeft, Navigation, Camera, MapPin, FileText, RefreshCcw
+  ArrowLeft, Navigation, Camera, MapPin, FileText, RefreshCcw, Volume2
 } from "lucide-react";
+import {
+  getCustomerVoiceLang,
+  setCustomerVoiceLang,
+  CustomerVoiceLang,
+  primeAudioContext,
+  speakCustomerNotification,
+} from "@/components/CustomerNotificationListener";
 import ThemeToggle from "@/components/ThemeToggle";
 import Logo from "@/components/Logo";
 import { useFavorites } from "@/contexts/FavoritesContext";
@@ -27,6 +34,7 @@ const ProfilePage = () => {
   
   // Profile State
   const [userId, setUserId] = useState<string | null>(null);
+  const [voiceLang, setVoiceLang] = useState<CustomerVoiceLang>(getCustomerVoiceLang());
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -341,6 +349,49 @@ const ProfilePage = () => {
           </div>
         </motion.div>
       ))}
+
+      {/* Notification Voice Language Selector */}
+      <motion.div variants={itemVariants} className="mb-6">
+        <h4 className="mb-3 px-1 text-xs font-bold uppercase tracking-widest text-muted-foreground">
+          Notification Voice
+        </h4>
+        <div className="rounded-3xl border border-border bg-card p-4 shadow-sm flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="rounded-xl bg-muted/50 p-2">
+              <Volume2 className="h-4 w-4 text-primary" />
+            </div>
+            <div>
+              <p className="text-sm font-semibold text-foreground">Voice Language</p>
+              <p className="text-[11px] text-muted-foreground">English or Tamil alerts</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-1.5">
+            {(["en", "ta"] as CustomerVoiceLang[]).map((lang) => (
+              <button
+                key={lang}
+                type="button"
+                onClick={() => {
+                  setVoiceLang(lang);
+                  setCustomerVoiceLang(lang);
+                  primeAudioContext();
+                  speakCustomerNotification(
+                    "English voice alerts enabled.",
+                    "தமிழ் குரல் அறிவிப்புகள் இயக்கப்பட்டது."
+                  );
+                  toast.success(lang === "ta" ? "Tamil voice selected" : "English voice selected");
+                }}
+                className={`rounded-xl px-3 py-1.5 text-xs font-bold transition-all ${
+                  voiceLang === lang
+                    ? "bg-primary text-primary-foreground shadow-sm"
+                    : "border border-border bg-muted/40 text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {lang === "en" ? "English" : "தமிழ்"}
+              </button>
+            ))}
+          </div>
+        </div>
+      </motion.div>
 
       <motion.div variants={itemVariants} className="mt-8 mb-4 px-1">
         <button

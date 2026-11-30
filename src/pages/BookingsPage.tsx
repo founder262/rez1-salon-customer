@@ -348,8 +348,15 @@ const BookingsPage = () => {
 
             toast.success("Payment verified! Booking confirmed.");
             setIsPayingBookingId(null);
-            await fetchBookings();
-            setActiveTab("upcoming");
+            navigate(`/confirmation/${b.salon_id}`, {
+              state: {
+                booking: verifyResult.booking || { ...b, status: "upcoming", payment_status: "paid" },
+                finalPayableAmount: b.total_amount,
+                personCount: b.person_count || 1,
+                paymentVerified: true,
+              },
+              replace: true,
+            });
           } catch (vErr) {
             console.error("Payment verification error:", vErr);
             toast.error("Payment verification failed.");
@@ -1064,7 +1071,23 @@ const BookingsPage = () => {
                     </div>
                   );
                 })() : activeTab === "upcoming" ? (
-                  <div className="mt-3 border-t border-border pt-3">
+                  <div className="mt-3 flex items-center gap-2 border-t border-border pt-3">
+                    <button
+                      onClick={() => {
+                        navigate(`/booking/${b.salon_id}`, {
+                          state: {
+                            reschedulingBookingId: b.id,
+                            personCount: b.person_count || 1,
+                            selectedServices: b.services?.map((s: any) => s.id) || [],
+                            servicesContent: b.services || [],
+                          }
+                        });
+                      }}
+                      className="flex-1 flex items-center justify-center gap-1.5 rounded-xl border border-primary/40 bg-primary/10 px-3 py-2 text-xs font-bold text-primary transition-all hover:bg-primary/20 active:scale-[0.97]"
+                    >
+                      <RefreshCcw className="h-3.5 w-3.5" />
+                      Reschedule
+                    </button>
                     <button
                       onClick={() => { setCancelTarget(b); setCancelReason(""); }}
                       className="flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold text-red-400 transition-all active:scale-[0.97]"
