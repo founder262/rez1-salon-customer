@@ -13,7 +13,7 @@ import {
   setCustomerVoiceLang,
   CustomerVoiceLang,
   primeAudioContext,
-  speakCustomerNotification,
+  playCustomerVoice,
 } from "@/components/CustomerNotificationListener";
 import ThemeToggle from "@/components/ThemeToggle";
 import Logo from "@/components/Logo";
@@ -377,10 +377,7 @@ const ProfilePage = () => {
                     setVoiceLang(lang);
                     setCustomerVoiceLang(lang);
                     primeAudioContext();
-                    speakCustomerNotification(
-                      "English voice alerts enabled.",
-                      "தமிழ் குரல் அறிவிப்புகள் இயக்கப்பட்டது."
-                    );
+                    playCustomerVoice("test");
                     toast.success(lang === "ta" ? "Tamil voice selected" : "English voice selected");
                   }}
                   className={`rounded-xl px-3 py-1.5 text-xs font-bold transition-all ${
@@ -398,10 +395,7 @@ const ProfilePage = () => {
             type="button"
             onClick={() => {
               primeAudioContext();
-              speakCustomerNotification(
-                "Sample notification: Your booking is confirmed.",
-                "மாதிரி அறிவிப்பு: உங்கள் புக்கிங் உறுதி செய்யப்பட்டுள்ளது."
-              );
+              playCustomerVoice("notif");
             }}
             className="w-full rounded-2xl border border-border bg-muted/30 py-2 text-xs font-semibold text-foreground hover:bg-muted/60 transition-colors"
           >

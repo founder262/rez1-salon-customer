@@ -5,6 +5,7 @@ import { getBookingSlotDateTime } from "@/lib/utils";
 
 const CUSTOMER_VOICE_LANG_KEY = "rez1-customer-notif-voice-lang";
 export type CustomerVoiceLang = "en" | "ta";
+export type CustomerVoiceClipType = "notif" | "pending_expired" | "cancelled" | "test";
 
 export const getCustomerVoiceLang = (): CustomerVoiceLang => {
   const stored = localStorage.getItem(CUSTOMER_VOICE_LANG_KEY);
@@ -44,66 +45,45 @@ const playChime = async () => {
     oscillator.type = "sine";
     oscillator.frequency.setValueAtTime(freq, startTime);
     gainNode.gain.setValueAtTime(0, startTime);
-    gainNode.gain.linearRampToValueAtTime(0.3, startTime + 0.05);
+    gainNode.gain.linearRampToValueAtTime(0.25, startTime + 0.05);
     gainNode.gain.exponentialRampToValueAtTime(0.01, startTime + duration);
     oscillator.start(startTime);
     oscillator.stop(startTime + duration);
   };
 
   const now = ctx.currentTime;
-  playTone(587.33, now, 0.25);
-  playTone(880.0, now + 0.15, 0.4);
+  playTone(587.33, now, 0.2);
+  playTone(880.0, now + 0.14, 0.28);
 };
 
-let activeCustomerUtterance: SpeechSynthesisUtterance | null = null;
+let activeCustomerAudio: HTMLAudioElement | null = null;
 
-export const speakCustomerNotification = (englishText: string, tamilText: string) => {
-  if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+export const playCustomerVoice = (type: CustomerVoiceClipType = "notif") => {
+  if (typeof window === "undefined") return;
   try {
-    if (speechSynthesis.speaking || speechSynthesis.pending) {
-      speechSynthesis.cancel();
+    if (activeCustomerAudio) {
+      activeCustomerAudio.pause();
+      activeCustomerAudio.currentTime = 0;
+      activeCustomerAudio = null;
     }
-    if (speechSynthesis.paused) {
-      speechSynthesis.resume();
-    }
+
+    const lang = getCustomerVoiceLang();
+    const fileMap: Record<CustomerVoiceClipType, string> = {
+      notif: `/audio/notif-${lang}.mp3`,
+      pending_expired: `/audio/pending-expired-${lang}.mp3`,
+      cancelled: `/audio/cancelled-${lang}.mp3`,
+      test: `/audio/voice-test-${lang}.mp3`,
+    };
+
+    const audio = new Audio(fileMap[type]);
+    audio.volume = 1.0;
+    activeCustomerAudio = audio;
 
     setTimeout(() => {
-      const lang = getCustomerVoiceLang();
-      const voices = speechSynthesis.getVoices();
-      const text = lang === "ta" ? tamilText : englishText;
-
-      const utterance = new SpeechSynthesisUtterance(text);
-      utterance.lang = lang === "ta" ? "ta-IN" : "en-IN";
-      utterance.rate = lang === "ta" ? 0.92 : 0.98;
-      utterance.pitch = 1.0;
-      utterance.volume = 1;
-
-      if (lang === "ta") {
-        const preferredTamil = ["Google தமிழ்", "Microsoft Valluvar", "Microsoft Pallavi"];
-        const taVoice =
-          voices.find((v) => preferredTamil.some((n) => v.name.includes(n))) ||
-          voices.find((v) => v.lang.toLowerCase().startsWith("ta") || v.name.toLowerCase().includes("tamil"));
-        if (taVoice) utterance.voice = taVoice;
-      } else {
-        const enVoice =
-          voices.find((v) => v.lang.startsWith("en-IN")) ||
-          voices.find((v) => v.lang.startsWith("en"));
-        if (enVoice) utterance.voice = enVoice;
-      }
-
-      activeCustomerUtterance = utterance;
-      utterance.onend = () => {
-        if (activeCustomerUtterance === utterance) activeCustomerUtterance = null;
-      };
-      utterance.onerror = () => {
-        if (activeCustomerUtterance === utterance) activeCustomerUtterance = null;
-      };
-
-      if (speechSynthesis.paused) {
-        speechSynthesis.resume();
-      }
-      speechSynthesis.speak(utterance);
-    }, 350);
+      audio.play().catch((err) => {
+        console.warn("Customer voice playback blocked or failed:", err);
+      });
+    }, 300);
   } catch (_) {}
 };
 
@@ -174,10 +154,7 @@ export function CustomerNotificationListener() {
             try {
               playChime();
             } catch (_) {}
-            speakCustomerNotification(
-              `Your pending booking at ${salonName} has passed. Please reschedule or cancel.`,
-              `${salonName} நிலுவையில் உள்ள புக்கிங் நேரம் முடிந்துவிட்டது. தயவு செய்து வேறு நேரத்திற்கு மாற்றவும் அல்லது ரத்து செய்யவும்.`
-            );
+            playCustomerVoice("pending_expired");
           }
         }
 
@@ -226,12 +203,7 @@ export function CustomerNotificationListener() {
             } catch (e) {
               console.warn("Could not play sound:", e);
             }
-            const cleanTitle = String(notif.title || "New notification").replace(/[^\w\s.,!?:-]/g, "");
-            const cleanMsg = String(notif.message || "");
-            speakCustomerNotification(
-              `${cleanTitle}. ${cleanMsg}`,
-              `புதிய அறிவிப்பு. ${cleanMsg}`
-            );
+            playCustomerVoice(isPendingNotif ? "pending_expired" : "notif");
           }
         )
         .subscribe();
@@ -260,10 +232,7 @@ export function CustomerNotificationListener() {
               } catch (e) {
                 console.warn("Could not play sound:", e);
               }
-              speakCustomerNotification(
-                "Your booking was cancelled by the salon. You can reschedule or request a full refund.",
-                "சலூன் மூலம் உங்கள் புக்கிங் ரத்து செய்யப்பட்டுள்ளது. நீங்கள் வேறு நேரத்திற்கு மாற்றலாம் அல்லது முழு பணத்தைத் திரும்பப் பெறலாம்."
-              );
+              playCustomerVoice("cancelled");
 
               window.dispatchEvent(new Event("rez1-bookings-reload"));
             }
