@@ -55,10 +55,18 @@ const playChime = async () => {
   playTone(880.0, now + 0.15, 0.4);
 };
 
+let activeCustomerUtterance: SpeechSynthesisUtterance | null = null;
+
 export const speakCustomerNotification = (englishText: string, tamilText: string) => {
   if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
   try {
-    speechSynthesis.cancel();
+    if (speechSynthesis.speaking || speechSynthesis.pending) {
+      speechSynthesis.cancel();
+    }
+    if (speechSynthesis.paused) {
+      speechSynthesis.resume();
+    }
+
     setTimeout(() => {
       const lang = getCustomerVoiceLang();
       const voices = speechSynthesis.getVoices();
@@ -66,8 +74,8 @@ export const speakCustomerNotification = (englishText: string, tamilText: string
 
       const utterance = new SpeechSynthesisUtterance(text);
       utterance.lang = lang === "ta" ? "ta-IN" : "en-IN";
-      utterance.rate = lang === "ta" ? 0.88 : 0.95;
-      utterance.pitch = lang === "ta" ? 1.0 : 1.05;
+      utterance.rate = lang === "ta" ? 0.92 : 0.98;
+      utterance.pitch = 1.0;
       utterance.volume = 1;
 
       if (lang === "ta") {
@@ -76,14 +84,26 @@ export const speakCustomerNotification = (englishText: string, tamilText: string
           voices.find((v) => preferredTamil.some((n) => v.name.includes(n))) ||
           voices.find((v) => v.lang.toLowerCase().startsWith("ta") || v.name.toLowerCase().includes("tamil"));
         if (taVoice) utterance.voice = taVoice;
-        // If no local Tamil voice is listed, leave utterance.voice unset so browser uses ta-IN engine
       } else {
-        const enVoice = voices.find((v) => v.lang.startsWith("en"));
+        const enVoice =
+          voices.find((v) => v.lang.startsWith("en-IN")) ||
+          voices.find((v) => v.lang.startsWith("en"));
         if (enVoice) utterance.voice = enVoice;
       }
 
+      activeCustomerUtterance = utterance;
+      utterance.onend = () => {
+        if (activeCustomerUtterance === utterance) activeCustomerUtterance = null;
+      };
+      utterance.onerror = () => {
+        if (activeCustomerUtterance === utterance) activeCustomerUtterance = null;
+      };
+
+      if (speechSynthesis.paused) {
+        speechSynthesis.resume();
+      }
       speechSynthesis.speak(utterance);
-    }, 650);
+    }, 350);
   } catch (_) {}
 };
 
