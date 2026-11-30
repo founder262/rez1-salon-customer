@@ -53,9 +53,11 @@ export function CustomerNotificationListener() {
       try {
         const { data: pendingRows } = await supabase
           .from("bookings")
-          .select("id, booking_date, booking_time, salons(name)")
+          .select("id, booking_date, booking_time, status, payment_method, payment_status, salons(name)")
           .eq("customer_id", userId)
-          .eq("status", "pending_payment");
+          .neq("status", "cancelled")
+          .neq("status", "completed")
+          .or("status.eq.pending_payment,and(payment_method.eq.razorpay,payment_status.eq.pending)");
 
         if (!pendingRows || pendingRows.length === 0) return;
 
@@ -200,6 +202,15 @@ export function CustomerNotificationListener() {
 
     setupRealtime();
 
+    const { data: { subscription: authSub } } = supabase.auth.onAuthStateChange((event, session) => {
+      if ((event === "SIGNED_IN" || event === "TOKEN_REFRESHED") && session?.user) {
+        if (channelNotifs) supabase.removeChannel(channelNotifs);
+        if (channelBookings) supabase.removeChannel(channelBookings);
+        if (expiredInterval) clearInterval(expiredInterval);
+        setupRealtime();
+      }
+    });
+
     const prime = () => primeAudioContext();
     window.addEventListener("click", prime, { once: true });
     window.addEventListener("touchstart", prime, { once: true });
@@ -207,6 +218,7 @@ export function CustomerNotificationListener() {
     return () => {
       window.removeEventListener("click", prime);
       window.removeEventListener("touchstart", prime);
+      authSub.unsubscribe();
       if (expiredInterval) clearInterval(expiredInterval);
       if (channelNotifs) supabase.removeChannel(channelNotifs);
       if (channelBookings) supabase.removeChannel(channelBookings);
