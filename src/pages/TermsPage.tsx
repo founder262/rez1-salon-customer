@@ -150,6 +150,9 @@ const TermsPage = () => {
         <div className="space-y-2 text-sm text-muted-foreground leading-relaxed">
           <ul className="list-disc list-inside space-y-1 pl-2">
             <li>Bookings are confirmed only after successful payment.</li>
+            <li>Slots must be booked at least 30 minutes before the appointment time.</li>
+            <li>Appointment rescheduling is unavailable within 30 minutes of the scheduled time.</li>
+            <li>Cancellations made within 1 hour of the appointment are non-refundable.</li>
             <li>You must arrive on time. Late arrivals may result in a shortened service or cancellation at the salon's discretion.</li>
             <li>Rez1 is a booking intermediary and is not responsible for the quality of services provided by salons.</li>
             <li>Any disputes regarding service quality must be raised directly with the salon or via our Help Center.</li>

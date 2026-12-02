@@ -8,7 +8,7 @@ import {
 } from "lucide-react";
 import BackButton from "@/components/BackButton";
 import Logo from "@/components/Logo";
-import { BUFFER_TIME } from "@/lib/utils";
+import { BUFFER_TIME, getBookingSlotDateTime } from "@/lib/utils";
 import { supabase } from "@/lib/supabase";
 import { toast } from "sonner";
 
@@ -125,6 +125,22 @@ const BookingSummaryPage = () => {
     const { data: { user } } = await supabase.auth.getUser();
     const customerName = customerData?.full_name || user?.user_metadata?.full_name || 'Customer';
     const serviceNames = selectedServices.map((s: any) => s.name).join(", ");
+
+    // Enforce 30-min reschedule cutoff on original upcoming booking & new slot
+    if (originalBooking && originalBooking.status !== "cancelled") {
+      const origDt = getBookingSlotDateTime(originalBooking.booking_date, originalBooking.booking_time);
+      if (origDt && (origDt.getTime() - Date.now()) < 30 * 60 * 1000) {
+        toast.error("Appointment rescheduling is unavailable within 30 minutes of the scheduled time.");
+        setIsProcessing(false);
+        return;
+      }
+    }
+    const newDt = getBookingSlotDateTime(newDateStr, newTimeStr);
+    if (newDt && (newDt.getTime() - Date.now()) < 30 * 60 * 1000) {
+      toast.error("New slot must be at least 30 minutes from now.");
+      setIsProcessing(false);
+      return;
+    }
 
     // Use the dedicated create-booking edge function (runs with service role — bypasses RLS)
     // Returns: { success: true, data: { id: '...', ...booking } }

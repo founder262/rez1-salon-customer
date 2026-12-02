@@ -1070,34 +1070,54 @@ const BookingsPage = () => {
                       </div>
                     </div>
                   );
-                })() : activeTab === "upcoming" ? (
-                  <div className="mt-3 flex items-center gap-2 border-t border-border pt-3">
-                    <button
-                      onClick={() => {
-                        navigate(`/booking/${b.salon_id}`, {
-                          state: {
-                            reschedulingBookingId: b.id,
-                            personCount: b.person_count || 1,
-                            selectedServices: b.services?.map((s: any) => s.id) || [],
-                            servicesContent: b.services || [],
-                          }
-                        });
-                      }}
-                      className="flex-1 flex items-center justify-center gap-1.5 rounded-xl border border-primary/40 bg-primary/10 px-3 py-2 text-xs font-bold text-primary transition-all hover:bg-primary/20 active:scale-[0.97]"
-                    >
-                      <RefreshCcw className="h-3.5 w-3.5" />
-                      Reschedule
-                    </button>
-                    <button
-                      onClick={() => { setCancelTarget(b); setCancelReason(""); }}
-                      className="flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold text-red-400 transition-all active:scale-[0.97]"
-                      style={{ background: "rgba(227,24,55,0.08)", border: "1px solid rgba(227,24,55,0.18)" }}
-                    >
-                      <X className="h-3.5 w-3.5" />
-                      Cancel Booking
-                    </button>
-                  </div>
-                ) : null}
+                })() : activeTab === "upcoming" ? (() => {
+                  const slotDt = getBookingSlotDateTime(b.booking_date, b.booking_time);
+                  const isWithin30Min = slotDt ? (slotDt.getTime() - Date.now()) < 30 * 60 * 1000 : false;
+                  return (
+                    <div className="mt-3 space-y-2 border-t border-border pt-3">
+                      {isWithin30Min && (
+                        <p className="text-[11px] text-amber-400">
+                          Appointment rescheduling is unavailable within 30 minutes of the scheduled time.
+                        </p>
+                      )}
+                      <div className="flex items-center gap-2">
+                        <button
+                          disabled={isWithin30Min}
+                          onClick={() => {
+                            if (isWithin30Min) {
+                              toast.error("Appointment rescheduling is unavailable within 30 minutes of the scheduled time.");
+                              return;
+                            }
+                            navigate(`/booking/${b.salon_id}`, {
+                              state: {
+                                reschedulingBookingId: b.id,
+                                personCount: b.person_count || 1,
+                                selectedServices: b.services?.map((s: any) => s.id) || [],
+                                servicesContent: b.services || [],
+                              }
+                            });
+                          }}
+                          className={`flex-1 flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition-all ${
+                            isWithin30Min
+                              ? "border-border bg-muted/40 text-muted-foreground opacity-50 cursor-not-allowed"
+                              : "border-primary/40 bg-primary/10 text-primary hover:bg-primary/20 active:scale-[0.97]"
+                          }`}
+                        >
+                          <RefreshCcw className="h-3.5 w-3.5" />
+                          Reschedule
+                        </button>
+                        <button
+                          onClick={() => { setCancelTarget(b); setCancelReason(""); }}
+                          className="flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold text-red-400 transition-all active:scale-[0.97]"
+                          style={{ background: "rgba(227,24,55,0.08)", border: "1px solid rgba(227,24,55,0.18)" }}
+                        >
+                          <X className="h-3.5 w-3.5" />
+                          Cancel Booking
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })() : null}
               </motion.div>
             ))}
           </div>
