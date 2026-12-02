@@ -925,6 +925,17 @@ const BookingSummaryPage = () => {
           </div>
         </div>
 
+        {/* Important Cancellation & Rescheduling Policy */}
+        <div className="mb-4 rounded-2xl border border-red-500/35 bg-red-500/10 p-4 space-y-2">
+          <p className="text-xs font-bold uppercase tracking-wider text-red-500">
+            Important
+          </p>
+          <ol className="list-decimal list-inside space-y-1 text-xs font-medium text-red-400">
+            <li>Cancellations made within 1 hour of the appointment are non-refundable.</li>
+            <li>Appointment rescheduling is unavailable within 30 minutes of the scheduled time.</li>
+          </ol>
+        </div>
+
         {/* Safety Badge */}
         <div className="flex items-center justify-center gap-2 rounded-2xl bg-muted/50 py-3 mb-8">
           <ShieldCheck className="h-4 w-4 text-green-500" />
