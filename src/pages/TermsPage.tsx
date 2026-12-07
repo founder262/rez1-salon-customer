@@ -43,55 +43,67 @@ const TermsPage = () => {
   const termsSections: Section[] = [
     {
       icon: FileText,
-      title: "1. Acceptance of Terms",
+      title: "1. PLATFORM OVERVIEW",
       content: (
         <div className="space-y-2 text-sm text-muted-foreground leading-relaxed">
           <p>
-            By accessing or using the Rez1 platform ("Service"), you agree to be bound by these Terms &amp; Conditions. If you do not agree, please discontinue use immediately.
+            Welcome to REZ1. By using our platform to book salon services, you agree to the following terms and conditions.
           </p>
           <p>
-            These terms apply to all users, including customers, salon owners, and visitors to the platform.
+            REZ1 is a digital platform that connects users with salons for booking appointments.
           </p>
         </div>
       ),
     },
     {
       icon: ShieldCheck,
-      title: "2. User Accounts &amp; Eligibility",
+      title: "2. USER ELIGIBILITY",
       content: (
-        <div className="space-y-2 text-sm text-muted-foreground leading-relaxed">
-          <p>You must be at least 18 years old to create an account on Rez1. By registering, you confirm that:</p>
-          <ul className="list-disc list-inside space-y-1 pl-2">
-            <li>All information you provide is accurate and up to date.</li>
-            <li>You will keep your login credentials confidential.</li>
-            <li>You are responsible for all activity under your account.</li>
-          </ul>
-        </div>
+        <ul className="list-disc list-inside space-y-1 pl-2 text-sm text-muted-foreground leading-relaxed">
+          <li>You must provide accurate information</li>
+          <li>You must be at least 18 years old or use under supervision</li>
+        </ul>
+      ),
+    },
+    {
+      icon: Clock,
+      title: "3. BOOKINGS",
+      content: (
+        <ul className="list-disc list-inside space-y-1 pl-2 text-sm text-muted-foreground leading-relaxed">
+          <li>All bookings are subject to salon availability</li>
+          <li>Once confirmed, you are expected to arrive on time</li>
+        </ul>
+      ),
+    },
+    {
+      icon: FileText,
+      title: "4. PAYMENTS",
+      content: (
+        <ul className="list-disc list-inside space-y-1 pl-2 text-sm text-muted-foreground leading-relaxed">
+          <li>All payments must be made online through the REZ1 platform.</li>
+          <li>Online payments are processed securely via third-party providers.</li>
+          <li>A platform convenience fee of ₹10 will be charged for each booking made through the REZ1 website.</li>
+        </ul>
       ),
     },
     {
       icon: RefreshCcw,
-      title: "3. Refund &amp; Cancellation Policy",
+      title: "5. CANCELLATIONS & REFUNDS",
       content: (
         <div className="space-y-3 text-sm text-muted-foreground leading-relaxed">
-          <p className="font-semibold text-foreground">
-            Please read our refund policy carefully before making a booking.
-          </p>
-
-          {/* Timeline Indicator */}
           <div className="rounded-2xl border border-border bg-muted/30 p-4 space-y-3">
             {[
               {
                 time: "1+ hour before",
-                label: "Full Refund (excl. Transaction Charge)",
-                desc: "Cancel at least 1 hour before your appointment to receive a full refund of your service amount. The platform/transaction fee is non-refundable.",
+                label: "Full Refund (excl. Convenience Fee)",
+                desc: "Cancel at least 1 hour before your appointment to receive a refund of your service amount. The platform convenience fee is non-refundable.",
                 color: "bg-green-500",
                 textColor: "text-green-600 dark:text-green-400",
               },
               {
                 time: "Less than 1 hour",
                 label: "No Refund",
-                desc: "Cancellations made less than 1 hour before the scheduled appointment time are not eligible for a refund.",
+                desc: "Cancellations made within 1 hour of the appointment are non-refundable.",
                 color: "bg-red-500",
                 textColor: "text-red-600 dark:text-red-400",
               },
@@ -109,95 +121,83 @@ const TermsPage = () => {
               </div>
             ))}
           </div>
-
-          <div className="rounded-2xl border border-primary/20 bg-primary/5 p-4 space-y-2">
-            <p className="flex items-center gap-2 font-semibold text-foreground text-xs uppercase tracking-wider">
-              <Clock className="h-3.5 w-3.5 text-primary" />
-              Refund Processing Time
-            </p>
-            <p>
-              Approved refunds are processed within <strong className="text-foreground">5–7 business days</strong> to your original payment method (credit/debit card or UPI). The exact credit time may vary depending on your bank or payment provider.
-            </p>
-          </div>
-
-          <div className="rounded-2xl border border-amber-500/20 bg-amber-500/5 p-4 space-y-2">
-            <p className="flex items-center gap-2 font-semibold text-foreground text-xs uppercase tracking-wider">
-              <AlertCircle className="h-3.5 w-3.5 text-amber-500" />
-              Special Circumstances
-            </p>
-            <ul className="list-disc list-inside space-y-1 pl-1">
-              <li>If a salon cancels your appointment, you are entitled to a <strong className="text-foreground">100% refund</strong> regardless of timing.</li>
-              <li>Refunds for technical payment failures are processed automatically within 3 business days.</li>
-              <li>Reward points used in a booking are refunded back to your Rez1 account upon eligible cancellation.</li>
-            </ul>
-          </div>
-
-          <p className="text-xs">
-            To request a refund, navigate to{" "}
-            <strong className="text-foreground">My Bookings</strong> → select your booking → tap{" "}
-            <strong className="text-foreground">Cancel Booking</strong>. For disputes, contact us at{" "}
-            <a href="mailto:contact@rez1.in" className="text-primary font-semibold underline-offset-2 hover:underline">
-              contact@rez1.in
-            </a>.
-          </p>
-        </div>
-      ),
-    },
-    {
-      icon: Clock,
-      title: "4. Booking &amp; Appointment Rules",
-      content: (
-        <div className="space-y-2 text-sm text-muted-foreground leading-relaxed">
           <ul className="list-disc list-inside space-y-1 pl-2">
-            <li>Bookings are confirmed only after successful payment.</li>
-            <li>Slots must be booked at least 30 minutes before the appointment time.</li>
-            <li>Appointment rescheduling is unavailable within 30 minutes of the scheduled time.</li>
             <li>Cancellations made within 1 hour of the appointment are non-refundable.</li>
-            <li>You must arrive on time. Late arrivals may result in a shortened service or cancellation at the salon's discretion.</li>
-            <li>Rez1 is a booking intermediary and is not responsible for the quality of services provided by salons.</li>
-            <li>Any disputes regarding service quality must be raised directly with the salon or via our Help Center.</li>
-          </ul>
-        </div>
-      ),
-    },
-    {
-      icon: AlertCircle,
-      title: "5. Prohibited Activities",
-      content: (
-        <div className="space-y-2 text-sm text-muted-foreground leading-relaxed">
-          <p>You agree not to:</p>
-          <ul className="list-disc list-inside space-y-1 pl-2">
-            <li>Use the platform for any unlawful or fraudulent purpose.</li>
-            <li>Attempt to manipulate reviews, ratings, or reward points.</li>
-            <li>Impersonate another person or entity.</li>
-            <li>Engage in any activity that disrupts or interferes with the Service.</li>
+            <li>Appointment rescheduling is unavailable within 30 minutes of the scheduled time.</li>
+            <li>No refunds will be provided for missed appointments or no-shows.</li>
+            <li>Refunds (if applicable) will be processed within 3–5 business days to the original payment method used for the transaction.</li>
+            <li>Cancellation policies may be subject to change based on platform updates.</li>
           </ul>
         </div>
       ),
     },
     {
       icon: ShieldCheck,
-      title: "6. Limitation of Liability",
+      title: "6. USER RESPONSIBILITIES",
       content: (
-        <div className="space-y-2 text-sm text-muted-foreground leading-relaxed">
-          <p>
-            To the maximum extent permitted by law, Rez1 shall not be liable for any indirect, incidental, special, or consequential damages arising from your use of the Service, including but not limited to loss of revenue, data, or goodwill.
-          </p>
-          <p>
-            Rez1's total liability for any claim arising from these terms shall not exceed the amount paid by you for the specific booking in question.
-          </p>
-        </div>
+        <ul className="list-disc list-inside space-y-1 pl-2 text-sm text-muted-foreground leading-relaxed">
+          <li>Arrive on time for your booking</li>
+          <li>Provide correct contact details</li>
+          <li>Treat salon staff respectfully</li>
+        </ul>
+      ),
+    },
+    {
+      icon: AlertCircle,
+      title: "7. NO-SHOW POLICY",
+      content: (
+        <p className="text-sm text-muted-foreground leading-relaxed">
+          Repeated no-shows may lead to account restrictions.
+        </p>
+      ),
+    },
+    {
+      icon: ShieldCheck,
+      title: "8. LIABILITY",
+      content: (
+        <p className="text-sm text-muted-foreground leading-relaxed">
+          REZ1 is a platform and is not responsible for service quality or disputes between users and salons.
+        </p>
+      ),
+    },
+    {
+      icon: ShieldCheck,
+      title: "9. DATA PRIVACY",
+      content: (
+        <p className="text-sm text-muted-foreground leading-relaxed">
+          Your data is handled as per our Privacy Policy.
+        </p>
       ),
     },
     {
       icon: FileText,
-      title: "7. Changes to Terms",
+      title: "10. MODIFICATIONS",
       content: (
-        <div className="space-y-2 text-sm text-muted-foreground leading-relaxed">
+        <p className="text-sm text-muted-foreground leading-relaxed">
+          REZ1 may update these terms at any time.
+        </p>
+      ),
+    },
+    {
+      icon: FileText,
+      title: "11. CONTACT",
+      content: (
+        <div className="space-y-1 text-sm text-muted-foreground leading-relaxed">
           <p>
-            Rez1 reserves the right to modify these Terms &amp; Conditions at any time. We will notify users of material changes via the app or email. Continued use of the Service after changes constitutes acceptance of the revised terms.
+            Email:{" "}
+            <a href="mailto:contact@rez1.in" className="text-primary font-semibold hover:underline">
+              contact@rez1.in
+            </a>
           </p>
-          <p className="text-xs">Last updated: July 2026</p>
+          <p>
+            Website:{" "}
+            <a href="https://www.rez1.in" target="_blank" rel="noreferrer" className="text-primary font-semibold hover:underline">
+              www.rez1.in
+            </a>
+          </p>
+          <p className="pt-2 text-xs font-medium text-foreground">
+            By using REZ1, you agree to these terms.
+          </p>
         </div>
       ),
     },
