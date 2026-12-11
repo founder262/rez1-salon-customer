@@ -22,8 +22,9 @@ const HomePage = () => {
   const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>("All");
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const { toggleFavorite, isFavorite } = useFavorites();
-  const [selectedLocationId, setSelectedLocationId] = useState("");
-  const [selectedLocationName, setSelectedLocationName] = useState("");
+  const [selectedLocationId, setSelectedLocationId] = useState(() => localStorage.getItem("rez1_location_id") || "");
+  const [selectedLocationName, setSelectedLocationName] = useState(() => localStorage.getItem("rez1_location_name") || "");
+  const [locationReady, setLocationReady] = useState(false);
   const [categoriesEnabled, setCategoriesEnabled] = useState(true);
   // Start empty — NO hardcoded fallback. If DB returns nothing, no tabs show.
   const [dbCategories, setDbCategories] = useState<string[]>([]);
@@ -97,6 +98,7 @@ const HomePage = () => {
 
       setSelectedLocationId(locId);
       setSelectedLocationName(locName);
+      setLocationReady(true);
     };
     init();
   }, []);
@@ -179,17 +181,35 @@ const HomePage = () => {
   }, [query, selectedLocationId, categoryFilter, categoriesEnabled, searchMode]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const fetchBanners = async () => {
+    if (!locationReady) return;
     const now = new Date();
     const today = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().split('T')[0];
-    const { data } = await supabase
-      .from("promo_banners")
-      .select("*")
-      .eq("is_active", true)
-      .order("display_order", { ascending: true });
+    const [{ data }, { data: salonLocs }] = await Promise.all([
+      supabase
+        .from("promo_banners")
+        .select("*")
+        .eq("is_active", true)
+        .order("display_order", { ascending: true }),
+      supabase
+        .from("salons")
+        .select("id, location_id")
+        .eq("is_approved", true)
+        .eq("is_visible", true),
+    ]);
+
+    const salonLocMap = new Map<string, string>(
+      (salonLocs || []).map((s: any) => [s.id, s.location_id])
+    );
+
     const validBanners = (data || []).filter((b: any) => {
       if (b.end_date && b.end_date < today) return false;
       if (b.start_date && b.start_date > today) return false;
-      if (selectedLocationId && b.location_id && b.location_id !== selectedLocationId) {
+      // Resolve effective location: explicit b.location_id, or if linked to a salon, that salon's location_id
+      const effectiveLocId =
+        b.location_id ||
+        (b.redirect_type === "salon" && b.redirect_value ? salonLocMap.get(b.redirect_value) || null : null);
+
+      if (selectedLocationId && effectiveLocId && effectiveLocId !== selectedLocationId) {
         return false;
       }
       return true;
@@ -202,10 +222,12 @@ const HomePage = () => {
     fetchSalons();
   }, [fetchSalons]);
 
-  // Fetch banners whenever selected location changes
+  // Fetch banners whenever selected location is ready or changes
   useEffect(() => {
-    fetchBanners();
-  }, [selectedLocationId]);
+    if (locationReady) {
+      fetchBanners();
+    }
+  }, [selectedLocationId, locationReady]);
 
   // Fetch platform configuration and categories on mount
   useEffect(() => {

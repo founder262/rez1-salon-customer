@@ -59,6 +59,12 @@ const PromoBanner = ({ banners }: PromoBannerProps) => {
   }, [activeBanners.length]);
 
   useEffect(() => {
+    if (currentIndex >= activeBanners.length) {
+      setCurrentIndex(0);
+    }
+  }, [activeBanners.length, currentIndex]);
+
+  useEffect(() => {
     if (isPaused || activeBanners.length <= 1) return;
     const timer = setInterval(nextSlide, 4500);
     return () => clearInterval(timer);
