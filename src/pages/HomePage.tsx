@@ -186,7 +186,14 @@ const HomePage = () => {
       .select("*")
       .eq("is_active", true)
       .order("display_order", { ascending: true });
-    const validBanners = (data || []).filter((b: any) => !b.end_date || b.end_date >= today);
+    const validBanners = (data || []).filter((b: any) => {
+      if (b.end_date && b.end_date < today) return false;
+      if (b.start_date && b.start_date > today) return false;
+      if (selectedLocationId && b.location_id && b.location_id !== selectedLocationId) {
+        return false;
+      }
+      return true;
+    });
     setBanners(validBanners);
   };
 
@@ -195,10 +202,10 @@ const HomePage = () => {
     fetchSalons();
   }, [fetchSalons]);
 
-  // Fetch banners once on mount
+  // Fetch banners whenever selected location changes
   useEffect(() => {
     fetchBanners();
-  }, []);
+  }, [selectedLocationId]);
 
   // Fetch platform configuration and categories on mount
   useEffect(() => {
