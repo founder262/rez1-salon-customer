@@ -229,7 +229,13 @@ const PromoBanner = ({ banners }: PromoBannerProps) => {
                     muted
                     loop
                     playsInline
-                    className="h-full w-full object-cover select-none"
+                    preload="auto"
+                    onLoadedData={(e) => {
+                      const vid = e.currentTarget;
+                      vid.muted = true;
+                      vid.play().catch(() => {});
+                    }}
+                    className="h-full w-full object-cover select-none bg-black"
                   />
                 ) : (
                   <img
@@ -241,9 +247,9 @@ const PromoBanner = ({ banners }: PromoBannerProps) => {
                 )}
 
                 {/* Overlays */}
-                <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
+                <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
                 <div
-                  className={`absolute inset-0 bg-gradient-to-r ${
+                  className={`pointer-events-none absolute inset-0 bg-gradient-to-r ${
                     currentAd.color || "from-amber-500/20"
                   } via-black/20 to-transparent`}
                 />
