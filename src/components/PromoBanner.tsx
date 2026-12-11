@@ -1,6 +1,6 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { ChevronLeft, ChevronRight, Scissors, Sparkles } from "lucide-react";
+import { ChevronLeft, ChevronRight, Scissors, Sparkles, Volume2, VolumeX } from "lucide-react";
 
 interface Banner {
   id: string | number;
@@ -37,6 +37,8 @@ const PromoBanner = ({ banners }: PromoBannerProps) => {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [direction, setDirection] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
+  const [isMuted, setIsMuted] = useState(true);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
 
   // REZ1 banner always first, owner banners after
   const activeBanners: Banner[] = [
@@ -64,11 +66,14 @@ const PromoBanner = ({ banners }: PromoBannerProps) => {
     }
   }, [activeBanners.length, currentIndex]);
 
+  const currentAd = activeBanners[currentIndex];
+  const isCurrentVideo = !currentAd?.isRez1 && currentAd?.media_type === "video";
+
   useEffect(() => {
-    if (isPaused || activeBanners.length <= 1) return;
+    if (isPaused || activeBanners.length <= 1 || isCurrentVideo) return;
     const timer = setInterval(nextSlide, 4500);
     return () => clearInterval(timer);
-  }, [nextSlide, isPaused, activeBanners.length]);
+  }, [nextSlide, isPaused, activeBanners.length, isCurrentVideo]);
 
   const slideVariants = {
     enter: (dir: number) => ({
@@ -97,8 +102,6 @@ const PromoBanner = ({ banners }: PromoBannerProps) => {
       },
     }),
   };
-
-  const currentAd = activeBanners[currentIndex];
 
   return (
     <div
@@ -223,17 +226,29 @@ const PromoBanner = ({ banners }: PromoBannerProps) => {
                 {/* Media: image or video */}
                 {currentAd.media_type === "video" ? (
                   <video
+                    ref={videoRef}
                     key={currentAd.media_url}
                     src={currentAd.media_url}
                     autoPlay
-                    muted
-                    loop
+                    muted={isMuted}
+                    loop={activeBanners.length <= 1}
                     playsInline
                     preload="auto"
                     onLoadedData={(e) => {
                       const vid = e.currentTarget;
-                      vid.muted = true;
-                      vid.play().catch(() => {});
+                      vid.muted = isMuted;
+                      vid.play().catch(() => {
+                        if (!vid.muted) {
+                          vid.muted = true;
+                          setIsMuted(true);
+                          vid.play().catch(() => {});
+                        }
+                      });
+                    }}
+                    onEnded={() => {
+                      if (!isPaused && activeBanners.length > 1) {
+                        nextSlide();
+                      }
                     }}
                     className="h-full w-full object-cover select-none bg-black"
                   />
@@ -319,6 +334,36 @@ const PromoBanner = ({ banners }: PromoBannerProps) => {
             )}
           </motion.div>
         </AnimatePresence>
+
+        {/* Video Sound Toggle */}
+        {isCurrentVideo && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              const nextMuted = !isMuted;
+              setIsMuted(nextMuted);
+              if (videoRef.current) {
+                videoRef.current.muted = nextMuted;
+                videoRef.current.play().catch(() => {});
+              }
+            }}
+            aria-label={isMuted ? "Unmute video" : "Mute video"}
+            className="absolute top-4 right-4 z-20 flex items-center gap-1.5 rounded-full bg-black/55 px-3 py-1.5 text-[11px] sm:text-xs font-medium text-white backdrop-blur-md border border-white/15 transition hover:bg-black/75 active:scale-95"
+          >
+            {isMuted ? (
+              <>
+                <VolumeX className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                <span>Tap for sound</span>
+              </>
+            ) : (
+              <>
+                <Volume2 className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-amber-400" />
+                <span>Sound on</span>
+              </>
+            )}
+          </button>
+        )}
 
         {/* Navigation Arrows */}
         {activeBanners.length > 1 && (
